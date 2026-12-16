@@ -7,7 +7,7 @@ rainforest trials.
 
 ## Reproducible evaluation
 
-Build and run the pinned Python 3.15 evaluation environment:
+Build and run the pinned Python 3.14 evaluation environment:
 
 ```sh
 docker build -t ble-geolocation:dev .
@@ -18,7 +18,7 @@ docker run --rm ble-geolocation:dev python src/evaluate.py eval data/training/in
 The test command in the container is `pytest -q`. Evaluation results are written to
 the existing plotting code and printed to stdout.
 
-The pinned scientific packages install and pass the test suite on Python 3.15.
+The pinned scientific packages install and pass the test suite on Python 3.14.
 The Linux container also builds `bluepy` from source; live BLE scanning still
 requires a compatible Linux host and Bluetooth hardware.
 
