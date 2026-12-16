@@ -17,8 +17,7 @@ def rmse(algorithm_predictions: dict):
     rmse_results = {}
 
     for algorithm, predictions in algorithm_predictions.items():
-        values = [np.linalg.norm(actual - prediction)
-                  ** 2 for actual, prediction in predictions]
+        values = [np.linalg.norm(actual - prediction) ** 2 for actual, prediction in predictions]
         rmse_results[algorithm] = np.sqrt(np.mean(values))
 
     return rmse_results
@@ -31,8 +30,7 @@ def mae(algorithm_predictions: dict):
     mae_results = {}
 
     for algorithm, predictions in algorithm_predictions.items():
-        values = [np.linalg.norm(actual - prediction)
-                  for actual, prediction in predictions]
+        values = [np.linalg.norm(actual - prediction) for actual, prediction in predictions]
         mae_results[algorithm] = np.mean(values)
 
     return mae_results
@@ -59,9 +57,7 @@ def mae_confidence_interval(algorithm_predictions: dict):
             bootstraps.append(np.mean(errors))
         mae = np.mean([error for errors in survey_points for error in errors])
         lower, upper = np.percentile(bootstraps, [2.5, 97.5])
-        mae_conf_results[algorithm] = np.round(
-            [mae, 0.5 * (upper - lower)], 2
-        )
+        mae_conf_results[algorithm] = np.round([mae, 0.5 * (upper - lower)], 2)
 
     return mae_conf_results
 
@@ -70,8 +66,7 @@ def std(algorithm_predictions: dict):
     std_results = {}
 
     for algorithm, predictions in algorithm_predictions.items():
-        dist = [np.linalg.norm(actual - prediction)
-                for actual, prediction in predictions]
+        dist = [np.linalg.norm(actual - prediction) for actual, prediction in predictions]
         std_results[algorithm] = np.round(np.std(dist), 2)
 
     return std_results
@@ -80,10 +75,7 @@ def std(algorithm_predictions: dict):
 def error_percentiles(algorithm_predictions: dict):
     results = {}
     for algorithm, pairs in algorithm_predictions.items():
-        distances = [
-            np.linalg.norm(np.asarray(actual) - np.asarray(prediction))
-            for actual, prediction in pairs
-        ]
+        distances = [np.linalg.norm(np.asarray(actual) - np.asarray(prediction)) for actual, prediction in pairs]
         results[algorithm] = (
             float(np.median(distances)),
             float(np.percentile(distances, 95)),
@@ -91,7 +83,7 @@ def error_percentiles(algorithm_predictions: dict):
     return results
 
 
-def rmse_confidence_interval(algorithm_predictions:dict):
+def rmse_confidence_interval(algorithm_predictions: dict):
     """
     calculates 95% confidence interval
     """
@@ -110,18 +102,16 @@ def rmse_confidence_interval(algorithm_predictions:dict):
             sample = rng.integers(0, len(survey_points), len(survey_points))
             squared_errors = [error for i in sample for error in survey_points[i]]
             bootstraps.append(np.sqrt(np.mean(squared_errors)))
-        rmse = np.sqrt(np.mean([
-            error for errors in survey_points for error in errors
-        ]))
+        rmse = np.sqrt(np.mean([error for errors in survey_points for error in errors]))
         lower, upper = np.percentile(bootstraps, [2.5, 97.5])
-        rmse_conf_results[algorithm] = np.round(
-            [rmse, 0.5 * (upper - lower)], 2
-        )
+        rmse_conf_results[algorithm] = np.round([rmse, 0.5 * (upper - lower)], 2)
 
     return rmse_conf_results
 
 
-def initialise_localisation_model(model: const.Model, training_data_filepath: Path, filter: bool = False, prior: const.Prior = None):
+def initialise_localisation_model(
+    model: const.Model, training_data_filepath: Path, filter: bool = False, prior: const.Prior = None
+):
 
     if model is const.Model.GAUSSIAN:
         return models.GaussianProcessModel(training_data_filepath, prior=prior, cell_size=0.25, filter=filter)
@@ -130,7 +120,9 @@ def initialise_localisation_model(model: const.Model, training_data_filepath: Pa
     elif model is const.Model.GAUSSIANMINMAX:
         return models.GaussianMinMaxModel(training_data_filepath, prior=prior, cell_size=0.25, filter=filter)
     elif model is const.Model.KNN:
-        return models.KNN(training_data_filepath,)
+        return models.KNN(
+            training_data_filepath,
+        )
     elif model is const.Model.WKNN:
         return models.WKNN(training_data_filepath, filter=filter)
     elif model is const.Model.PROPOGATION:
@@ -141,60 +133,53 @@ def initialise_localisation_model(model: const.Model, training_data_filepath: Pa
         raise ValueError("Not a supported model")
 
 
-def get_localisation_predictions(models: list, training_data_filepath: Path, evaluation_data_filepath: Path, filtering: bool, prior: const.Prior):
+def get_localisation_predictions(
+    models: list, training_data_filepath: Path, evaluation_data_filepath: Path, filtering: bool, prior: const.Prior
+):
 
-    models = {model.value: initialise_localisation_model(
-        model, training_data_filepath, filtering, prior) for model in models}
+    models = {
+        model.value: initialise_localisation_model(model, training_data_filepath, filtering, prior) for model in models
+    }
 
     if prior is const.Prior.LOCAL:
-        predictions = {name: run_convergence_localisation_on_file(
-            evaluation_data_filepath, model, filtering) for name, model in models.items()}
+        predictions = {
+            name: run_convergence_localisation_on_file(evaluation_data_filepath, model, filtering)
+            for name, model in models.items()
+        }
     elif prior is const.Prior.UNIFORM:
-        predictions = {name: run_localisation_on_file(
-            evaluation_data_filepath, model, filtering) for name, model in models.items()}
+        predictions = {
+            name: run_localisation_on_file(evaluation_data_filepath, model, filtering) for name, model in models.items()
+        }
 
     predictions = dict(sorted(predictions.items(), key=lambda x: x[0]))
-    beacon_positions, training_data = fh.load_training_data(
-        training_data_filepath, windows=False
-    )
-    positions = [
-        np.asarray(row[1:], dtype=float)
-        for rows in training_data.values()
-        for row in rows
-    ]
+    beacon_positions, training_data = fh.load_training_data(training_data_filepath, windows=False)
+    positions = [np.asarray(row[1:], dtype=float) for rows in training_data.values() for row in rows]
     positions.extend(np.asarray(position, dtype=float) for position in beacon_positions.values())
     if positions:
         positions = np.asarray(positions)
-        centre = 0.5 * (
-            np.min(positions, axis=0) + np.max(positions, axis=0)
-        )
+        centre = 0.5 * (np.min(positions, axis=0) + np.max(positions, axis=0))
         for name, pairs in list(predictions.items()):
-            predictions[name] = [
-                (np.asarray(actual), np.asarray(prediction))
-                for actual, prediction in pairs
-            ]
+            predictions[name] = [(np.asarray(actual), np.asarray(prediction)) for actual, prediction in pairs]
         first_model_pairs = next(iter(predictions.values()), [])
-        predictions["Centre baseline"] = [
-            (np.asarray(actual), centre)
-            for actual, _ in first_model_pairs
-        ]
+        predictions["Centre baseline"] = [(np.asarray(actual), centre) for actual, _ in first_model_pairs]
 
     return predictions
 
 
-def run_filter_comparison(models: list, training_data_filepath: Path, evaluation_data_filepath: Path, prior: const.Prior):
+def run_filter_comparison(
+    models: list, training_data_filepath: Path, evaluation_data_filepath: Path, prior: const.Prior
+):
 
-    filtered = get_localisation_predictions(
-        models, training_data_filepath, evaluation_data_filepath, True, prior)
-    non_filtered = get_localisation_predictions(
-        models, training_data_filepath, evaluation_data_filepath, False, prior)
+    filtered = get_localisation_predictions(models, training_data_filepath, evaluation_data_filepath, True, prior)
+    non_filtered = get_localisation_predictions(models, training_data_filepath, evaluation_data_filepath, False, prior)
 
     return {"Filtered": filtered, "Non-Filtered": non_filtered}
 
 
-def predict_all_models(training_data_filepath: Path, evaluation_data_filepath: Path, prior: const.Prior, filtering: bool):
-    """Gets position predictions for all the evaluation data
-    """
+def predict_all_models(
+    training_data_filepath: Path, evaluation_data_filepath: Path, prior: const.Prior, filtering: bool
+):
+    """Gets position predictions for all the evaluation data"""
     models = [model for model in const.Model]
     return get_localisation_predictions(
         models,
@@ -207,11 +192,11 @@ def predict_all_models(training_data_filepath: Path, evaluation_data_filepath: P
 
 def filter_all_models_plot(training_data_filepath: Path, evaluation_data_filepath: Path):
     filtered_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath,
-        prior=const.Prior.UNIFORM, filtering=True)
+        training_data_filepath, evaluation_data_filepath, prior=const.Prior.UNIFORM, filtering=True
+    )
     non_filtered_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath,
-        prior=const.Prior.UNIFORM, filtering=False)
+        training_data_filepath, evaluation_data_filepath, prior=const.Prior.UNIFORM, filtering=False
+    )
 
     filtered_results = mae_confidence_interval(filtered_predictions)
     non_filtered_results = mae_confidence_interval(non_filtered_predictions)
@@ -219,17 +204,18 @@ def filter_all_models_plot(training_data_filepath: Path, evaluation_data_filepat
     print("algorithm      :  filtered     :  non_filtered")
     for i, algorithm in enumerate(filtered_results.keys()):
         print(
-            f"{algorithm:15}: {filtered_results[algorithm][0]:5} ± {filtered_results[algorithm][1]:5} : {non_filtered_results[algorithm][0]:5} ± {non_filtered_results[algorithm][1]:5}")
+            f"{algorithm:15}: {filtered_results[algorithm][0]:5} ± {filtered_results[algorithm][1]:5} : {non_filtered_results[algorithm][0]:5} ± {non_filtered_results[algorithm][1]:5}"
+        )
     comparison_plot(filtered_results, non_filtered_results, "filter")
 
 
 def prior_all_models_plot(training_data_filepath: Path, evaluation_data_filepath: Path):
     uniform_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath,
-        prior=const.Prior.UNIFORM, filtering=True)
+        training_data_filepath, evaluation_data_filepath, prior=const.Prior.UNIFORM, filtering=True
+    )
     local_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath,
-        prior=const.Prior.LOCAL, filtering=True)
+        training_data_filepath, evaluation_data_filepath, prior=const.Prior.LOCAL, filtering=True
+    )
 
     uniform_results = mae_confidence_interval(uniform_predictions)
     local_results = mae_confidence_interval(local_predictions)
@@ -237,7 +223,8 @@ def prior_all_models_plot(training_data_filepath: Path, evaluation_data_filepath
     print("algorithm      :  uniform     :  local")
     for i, algorithm in enumerate(uniform_results.keys()):
         print(
-            f"{algorithm:15}: {uniform_results[algorithm][0]:5} ± {uniform_results[algorithm][1]:5} : {local_results[algorithm][0]:5} ± {local_results[algorithm][1]:5}")
+            f"{algorithm:15}: {uniform_results[algorithm][0]:5} ± {uniform_results[algorithm][1]:5} : {local_results[algorithm][0]:5} ± {local_results[algorithm][1]:5}"
+        )
     comparison_plot(local_results, uniform_results, "prior")
 
 
@@ -248,8 +235,8 @@ def evaluation_metric_plot(training_data_filepath: Path, evaluation_data_filepat
     """
 
     predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath,
-        prior=const.Prior.UNIFORM, filtering=True)
+        training_data_filepath, evaluation_data_filepath, prior=const.Prior.UNIFORM, filtering=True
+    )
 
     mae = mae_confidence_interval(predictions)
     rmse = rmse_confidence_interval(predictions)
@@ -259,65 +246,61 @@ def evaluation_metric_plot(training_data_filepath: Path, evaluation_data_filepat
     print("algorithm        :  mae        :  std  :  rmse : median : p95")
     for i, algorithm in enumerate(predictions.keys()):
         print(
-            f"{algorithm:15}: {mae[algorithm][0]:5} ± {mae[algorithm][1]:5} : {stds[algorithm]:5} : {rmse[algorithm][0]:5} ± {rmse[algorithm][1]:5} : {percentiles[algorithm][0]:5.2f} : {percentiles[algorithm][1]:5.2f}")
-
+            f"{algorithm:15}: {mae[algorithm][0]:5} ± {mae[algorithm][1]:5} : {stds[algorithm]:5} : {rmse[algorithm][0]:5} ± {rmse[algorithm][1]:5} : {percentiles[algorithm][0]:5.2f} : {percentiles[algorithm][1]:5.2f}"
+        )
 
     plot_evaluation_metric(mae, "mae")
     plot_evaluation_metric(rmse, "rmse")
 
 
 def cellsize_plot(training_data_filepath: Path, evaluation_data_filepath: Path):
-    """ Creates the plot which compares the evaluation metric mean average error against different cell sizes
-    """
+    """Creates the plot which compares the evaluation metric mean average error against different cell sizes"""
 
     cell_sizes = (2 ** np.arange(0, 6)) / 4
     cell_sizes = np.arange(0.2, 4, step=0.1)
-    gaussian_models = {size: models.GaussianProcessModel(
-        training_data_filepath, prior=const.Prior.UNIFORM, cell_size=size, filter=True) for size in cell_sizes}
-    gaussian_predictions = {name: run_localisation_on_file(
-        evaluation_data_filepath, model, True) for name, model in gaussian_models.items()}
+    gaussian_models = {
+        size: models.GaussianProcessModel(
+            training_data_filepath, prior=const.Prior.UNIFORM, cell_size=size, filter=True
+        )
+        for size in cell_sizes
+    }
+    gaussian_predictions = {
+        name: run_localisation_on_file(evaluation_data_filepath, model, True) for name, model in gaussian_models.items()
+    }
     gaussian_mae = mae_confidence_interval(gaussian_predictions)
     # plot_evaluation_metric(gaussian_mae,"mae,cell_size")
 
-
     print("cell_size     :  mae    ")
     for i, cell_size in enumerate(gaussian_predictions.keys()):
-        print(
-            f"{round(cell_size,2):15}: {gaussian_mae[cell_size][0]:5} ± {gaussian_mae[cell_size][1]:5}")
+        print(f"{round(cell_size, 2):15}: {gaussian_mae[cell_size][0]:5} ± {gaussian_mae[cell_size][1]:5}")
 
-    parameter_plot(gaussian_mae,"cell_size")
+    parameter_plot(gaussian_mae, "cell_size")
 
 
 def wk_comparison(training_data_filepath: Path, evaluation_data_filepath: Path):
 
+    wknn_models = {k: models.WKNN(training_data_filepath, filter=True, k=k) for k in range(1, 10)}
 
-
-    wknn_models = {k: models.WKNN(training_data_filepath, filter=True,k=k) for k in range(1,10)}
-    
-    predictions = {name: run_localisation_on_file(
-        evaluation_data_filepath, model, False) for name, model in wknn_models.items()}
+    predictions = {
+        name: run_localisation_on_file(evaluation_data_filepath, model, False) for name, model in wknn_models.items()
+    }
     mae = mae_confidence_interval(predictions)
-
 
     print("K     :  mae    ")
     for i, k in enumerate(predictions.keys()):
-        print(
-            f"{k:5}: {mae[k][0]:5} ± {mae[k][1]:5}")
+        print(f"{k:5}: {mae[k][0]:5} ± {mae[k][1]:5}")
 
-    parameter_plot(mae,"k")
-
+    parameter_plot(mae, "k")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", help="Evaluation Wanted")
-    parser.add_argument(
-        "training_file", help="The file with the training data in it.")
-    parser.add_argument("evaluation_file",
-                        help="The file with the evaluation data in it.")
+    parser.add_argument("training_file", help="The file with the training data in it.")
+    parser.add_argument("evaluation_file", help="The file with the evaluation data in it.")
     args = parser.parse_args()
 
-    modes = ["eval", "all", "prior", "filter", "cell_size","wk"]
+    modes = ["eval", "all", "prior", "filter", "cell_size", "wk"]
     if args.mode not in modes:
         print("Mode should be in " + ",".join(modes))
 

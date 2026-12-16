@@ -10,9 +10,10 @@ import Utils.file_helper as fh
 import Utils.general_helper as gh
 from Processing.filtering import KalmanFilter
 
-logging.basicConfig(filename='logs/measurement.log', level=logging.DEBUG)
+logging.basicConfig(filename="logs/measurement.log", level=logging.DEBUG)
 
 logger = logging.getLogger(__name__)
+
 
 def create_scan_delegate():
     from bluepy.btle import DefaultDelegate
@@ -25,11 +26,9 @@ def create_scan_delegate():
 
         def handleDiscovery(self, dev, isNewDev, isNewData):
             if isNewDev:
-                logger.debug(
-                    f"Discovered device address: {dev.addr} rssi: {dev.rssi}")
+                logger.debug(f"Discovered device address: {dev.addr} rssi: {dev.rssi}")
             elif isNewData:
-                logger.debug(
-                    f"received new data device address: {dev.addr} rssi: {dev.rssi}")
+                logger.debug(f"received new data device address: {dev.addr} rssi: {dev.rssi}")
 
             device_entries = self.entries.get(dev.addr)
             if device_entries is None:
@@ -40,42 +39,47 @@ def create_scan_delegate():
     return ScanDelegate
 
 
-def get_live_measurement(previous_measurement=None, processing=True, measurement_process=const.MeasurementProcess.MEDIAN):
+def get_live_measurement(
+    previous_measurement=None, processing=True, measurement_process=const.MeasurementProcess.MEDIAN
+):
     from bluepy.btle import Scanner
+
     ScanDelegate = create_scan_delegate()
     delegate = ScanDelegate()
     scanner = Scanner().withDelegate(delegate)
 
     for i in range(const.BEACON_SAMPLES_PER_WINDOW):
-        scanner.scan(const.BEACON_WINDOW /
-                               const.BEACON_SAMPLES_PER_WINDOW)
+        scanner.scan(const.BEACON_WINDOW / const.BEACON_SAMPLES_PER_WINDOW)
 
-    raw_measurement = {address: readings for address, readings in delegate.entries.items(
-    ) if address in const.BEACON_MAC_ADDRESSES}
+    raw_measurement = {
+        address: readings for address, readings in delegate.entries.items() if address in const.BEACON_MAC_ADDRESSES
+    }
 
     if processing:
-        def processing_function(v): return v
+
+        def processing_function(v):
+            return v
+
         if measurement_process is const.MeasurementProcess.MEAN:
             processing_function = np.mean
         elif measurement_process is const.MeasurementProcess.MEDIAN:
             processing_function = np.median
         else:
-            raise ValueError(
-                f"This value {measurement_process} has not been implemented")
+            raise ValueError(f"This value {measurement_process} has not been implemented")
 
         if previous_measurement is None:
-            final_measurement = {address: (processing_function(readings), KalmanFilter(processing_function(readings))) for address,
-                                 readings in raw_measurement.items()}
+            final_measurement = {
+                address: (processing_function(readings), KalmanFilter(processing_function(readings)))
+                for address, readings in raw_measurement.items()
+            }
 
         else:
             final_measurement = {}
             for beacon, readings in raw_measurement.items():
                 if beacon in previous_measurement:
                     _, filter = previous_measurement[beacon]
-                    filtered_rssi = filter.predict_and_update(
-                        processing_function(readings))
-                    final_measurement[beacon] = (
-                        round(filtered_rssi, 3), filter)
+                    filtered_rssi = filter.predict_and_update(processing_function(readings))
+                    final_measurement[beacon] = (round(filtered_rssi, 3), filter)
                 else:
                     final_measurement[beacon] = (
                         round(processing_function(readings), 3),
@@ -94,6 +98,7 @@ def get_live_measurement(previous_measurement=None, processing=True, measurement
 
 def get_training_measurement(beacons_addresses):
     from bluepy.btle import Scanner
+
     ScanDelegate = create_scan_delegate()
     delegate = ScanDelegate()
     scanner = Scanner().withDelegate(delegate)
@@ -102,14 +107,16 @@ def get_training_measurement(beacons_addresses):
         for i in range(const.BEACON_SAMPLES_PER_WINDOW):
             scanner.scan(0.05)
 
-    measurement_general = {address: readings for address,
-                           readings in delegate.entries.items() if address in beacons_addresses}
+    measurement_general = {
+        address: readings for address, readings in delegate.entries.items() if address in beacons_addresses
+    }
 
     return measurement_general
 
 
 def timed_measurement(beacon_name, time):
     from bluepy.btle import Scanner
+
     ScanDelegate = create_scan_delegate()
     total_windows = math.ceil(time / const.BEACON_WINDOW)
     total_windows * const.BEACON_SAMPLES_PER_WINDOW
@@ -120,8 +127,7 @@ def timed_measurement(beacon_name, time):
         delegate = ScanDelegate()
         scanner = Scanner().withDelegate(delegate)
         for _ in range(const.BEACON_SAMPLES_PER_WINDOW):
-            scanner.scan(
-                1.1 * (const.BEACON_WINDOW / const.BEACON_SAMPLES_PER_WINDOW))
+            scanner.scan(1.1 * (const.BEACON_WINDOW / const.BEACON_SAMPLES_PER_WINDOW))
 
         if beacon_name in delegate.entries:
             window_readings = delegate.entries[beacon_name]  # raw rssi data
@@ -135,7 +141,7 @@ def collect_and_write_timed_measurement(beacon_name, time, filepath):
     fh.write_timed_measurement(filepath, readings)
 
 
-def process_training_data(training_data, type=const.MeasurementProcess.MEDIAN,filter=False):
+def process_training_data(training_data, type=const.MeasurementProcess.MEDIAN, filter=False):
     """processes windowed training data"""
     processed_training_data = {}
     position_beacon_map = {}  # holds which beacons are used for each position
@@ -162,8 +168,7 @@ def process_training_data(training_data, type=const.MeasurementProcess.MEDIAN,fi
                 if not beacon in processed_training_data:
                     processed_training_data[beacon] = np.array([row])
                 else:
-                    processed_training_data[beacon] = np.append(
-                        processed_training_data[beacon], [row], axis=0)
+                    processed_training_data[beacon] = np.append(processed_training_data[beacon], [row], axis=0)
 
             h = gh.hash_2D_coordinate(*position)
             hashed_position_map[h] = position
@@ -207,13 +212,11 @@ def collect_evaluation_data():
             print(f"Computing rssi vector for {position} :")
             previous_measurement = None
             for i in range(10):
-                previous_measurement = get_live_measurement(
-                    previous_measurement, processing=False)
+                previous_measurement = get_live_measurement(previous_measurement, processing=False)
 
                 evaluation_data.append([position, previous_measurement])
 
-            loop_continue = input(
-                "Type stop if you have finished collecting evaluation data: ")
+            loop_continue = input("Type stop if you have finished collecting evaluation data: ")
             if "stop" in loop_continue.lower():
                 break
         except ValueError:
@@ -242,14 +245,12 @@ def collect_training_data():
         print(f"Measurement was {measurement} :")
 
         for beacon, rssi_values in measurement.items():
-
             if not beacon in training_data:
                 training_data[beacon] = []
 
             training_data[beacon].append([position, rssi_values])
 
-        loop_continue = input(
-            "Type stop if you have finished collecting training data: ")
+        loop_continue = input("Type stop if you have finished collecting training data: ")
         if "stop" in loop_continue.lower():
             break
 
@@ -275,8 +276,7 @@ def main():
             data = collect_evaluation_data()
             fh.write_evaluation_data_to_file(data, filepath)
         elif args.mode == "timed":
-            collect_and_write_timed_measurement(
-                'e4:5f:01:63:71:64', 60, filepath)
+            collect_and_write_timed_measurement("e4:5f:01:63:71:64", 60, filepath)
 
 
 if __name__ == "__main__":

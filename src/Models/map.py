@@ -8,7 +8,7 @@ class Cell:
     Represents a single cell in the Map() objects grid
     """
 
-    def __init__(self, center, cell_length:float=1) -> None:
+    def __init__(self, center, cell_length: float = 1) -> None:
         self._center = center
         self._cell_length = cell_length
         self._probability = 0
@@ -17,8 +17,7 @@ class Cell:
     @property
     def corners(self):
         offset = self._cell_length / 2
-        corner_vectors = np.array(
-            [[0, offset], [offset, 0], [0, -offset], [-offset, 0]])
+        corner_vectors = np.array([[0, offset], [offset, 0], [0, -offset], [-offset, 0]])
         return self._center + corner_vectors
 
     @property
@@ -34,7 +33,7 @@ class Cell:
         return self._probability
 
     @probability.setter
-    def probability(self, prob:float):
+    def probability(self, prob: float):
         self._probability = prob
 
     @property
@@ -46,28 +45,26 @@ class Cell:
         self._std = std
 
     def isNeighbor(self, cell):
-        return np.linalg.norm(cell.center - self._center) <= (
-            np.sqrt(2) * self._cell_length + 1e-9
-        )
+        return np.linalg.norm(cell.center - self._center) <= (np.sqrt(2) * self._cell_length + 1e-9)
 
     def __str__(self) -> str:
         return f"Cell: Center:{self._center} Prob: {self._probability} Cov: {self._std}"
 
 
 class Map:
-
-    def __init__(self, bottom_corner, shape, cell_size:float=1) -> None:
+    def __init__(self, bottom_corner, shape, cell_size: float = 1) -> None:
         """
-        The map encapsulates the grid of cells which are used in the gaussian process model. 
+        The map encapsulates the grid of cells which are used in the gaussian process model.
 
         Arguments:
         bottom_corner: n-dimensional array of the starting point ie [0,0] only supports 2/3 atm
         shape: n-dimensional array representing the total map space ie (30,30)
-        cell_size: the size of each cell 
+        cell_size: the size of each cell
         """
         if len(bottom_corner) != len(shape):
             raise ValueError(
-                f"Dimension mismatch: len(bottom_corner) ({len(bottom_corner)}) != len(shape) ({len(shape)})")
+                f"Dimension mismatch: len(bottom_corner) ({len(bottom_corner)}) != len(shape) ({len(shape)})"
+            )
 
         self._cells = []
         self._bottom_corner = np.array(bottom_corner)
@@ -85,10 +82,9 @@ class Map:
             for j in ys[::-1]:
                 center = np.array([i, j])
                 self._cells.append(Cell(center, self._cell_size))
-                self.cell_centers = np.append(
-                    self.cell_centers, np.array([center]), axis=0)
+                self.cell_centers = np.append(self.cell_centers, np.array([center]), axis=0)
 
-    def add_new_cells(self, new_cells:list):
+    def add_new_cells(self, new_cells: list):
         for cell in new_cells:
             self._cells.append(cell)
 
@@ -108,23 +104,22 @@ class Map:
     def previous_cell(self):
         return self._previous_cell
 
-    @previous_cell.setter 
-    def previous_cell(self, cell:Cell):
+    @previous_cell.setter
+    def previous_cell(self, cell: Cell):
         self._previous_cell = cell
 
     def reset_map(self):
         "Removes any prior, is used when a new target device is to be calculated"
         self._previous_cell = None
 
-    def calculate_cell_probabilities(self, measurements:dict, beacons:dict, prior:Prior=Prior.UNIFORM):
-        """Calculates the new probabilities for all the cells """
+    def calculate_cell_probabilities(self, measurements: dict, beacons: dict, prior: Prior = Prior.UNIFORM):
+        """Calculates the new probabilities for all the cells"""
 
         standard_deviation = 3.2
 
         distance_sum = np.zeros(len(self.cell_centers))
         std_sum = np.zeros(len(self.cell_centers))
-        beacons_used = {address: beacon for address,
-                        beacon in beacons.items() if address in measurements}
+        beacons_used = {address: beacon for address, beacon in beacons.items() if address in measurements}
         if not beacons_used:
             for cell in self._cells:
                 cell.probability = 1.0
@@ -132,14 +127,13 @@ class Map:
             return self._cells
 
         for address, beacon in beacons_used.items():
-            rssi_predictions, std_predictions = beacon.predict_rssi(
-                self.cell_centers)
+            rssi_predictions, std_predictions = beacon.predict_rssi(self.cell_centers)
             distance_sum += np.square(measurements[address] - rssi_predictions)
             std_sum += std_predictions
 
-        nlog_p = distance_sum / (2 * standard_deviation ** 2)
+        nlog_p = distance_sum / (2 * standard_deviation**2)
 
-        #updates cell information if it passes the prior condition
+        # updates cell information if it passes the prior condition
         for i, cell in enumerate(self._cells):
             prior_condition = (
                 prior is Prior.UNIFORM

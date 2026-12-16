@@ -4,7 +4,6 @@ import numpy as np
 
 
 class BaseFilter(abc.ABC):
-
     @abc.abstractmethod
     def predict_and_update(self, new_observation):
         pass
@@ -12,14 +11,13 @@ class BaseFilter(abc.ABC):
     def filter_list(self, array):
         """Filters a list of values using the current filter"""
 
-        filtered_values = [self.predict_and_update(
-            observation) for observation in array]
+        filtered_values = [self.predict_and_update(observation) for observation in array]
 
         return filtered_values
 
 
 class KalmanFilter(BaseFilter):
-    def __init__(self, A=1, B=1,C=1, Q=4, R=0.008) -> None:
+    def __init__(self, A=1, B=1, C=1, Q=4, R=0.008) -> None:
         """
 
         First Order Kalman Filter Implementation
@@ -30,7 +28,7 @@ class KalmanFilter(BaseFilter):
         B: control vector
         C: control vector
         Q: measurement noise
-        R: process noise """
+        R: process noise"""
 
         self.previous_mean = None
         self.previous_var = None
@@ -51,16 +49,16 @@ class KalmanFilter(BaseFilter):
         new_mean: mean state prediction
         new_var: variance state prediction
         """
-    
+
         if self.previous_mean is None:
-            self.previous_mean = ( 1/ self.C) * new_observation
-            self.previous_var = (1/ self.C) * self.Q * (1/self.C)
+            self.previous_mean = (1 / self.C) * new_observation
+            self.previous_var = (1 / self.C) * self.Q * (1 / self.C)
             return float(new_observation)
         else:
             x_mean = self.A * self.previous_mean
-            P_mean = (self.A * self.previous_var * self.A )+ self.R
+            P_mean = (self.A * self.previous_var * self.A) + self.R
 
-            #kalman gain
+            # kalman gain
             K = P_mean * self.C * (1 / ((self.C * P_mean * self.C) + self.Q))
 
             new_mean = x_mean + K * (new_observation - (self.C * x_mean))
@@ -73,7 +71,6 @@ class KalmanFilter(BaseFilter):
 
 
 class BasicFilter(BaseFilter):
-
     def __init__(self) -> None:
         self.previous_observation = None
 
@@ -82,8 +79,7 @@ class BasicFilter(BaseFilter):
             self.previous_observation = new_observation
             return new_observation
 
-        predicted_observation = new_observation * \
-            0.1 + self.previous_observation * 0.9
+        predicted_observation = new_observation * 0.1 + self.previous_observation * 0.9
         self.previous_observation = predicted_observation
         return predicted_observation
 

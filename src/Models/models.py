@@ -38,7 +38,7 @@ class BaseModel(abc.ABC):
 
         position = np.zeros(2)
         for point, weight in zip(points, weights):
-            position += (weight/weights_sum) * point
+            position += (weight / weights_sum) * point
         return position
 
     def bounding_box(self, points: list, values: list, func: Callable):
@@ -48,8 +48,7 @@ class BaseModel(abc.ABC):
 
         weights = np.array([func(value) for value in values])
 
-        change = np.repeat(weights.reshape(
-            1, len(weights)), len(points[0]), axis=0).T
+        change = np.repeat(weights.reshape(1, len(weights)), len(points[0]), axis=0).T
 
         x_add = points + change
         x_sub = points - change
@@ -71,15 +70,20 @@ class GaussianProcessModel(BaseModel):
     with the highest probabilty which passes the standard deviation test,
     """
 
-    def __init__(self, training_data_filepath: Path, prior: const.Prior, bottom_corner: list | None = None, shape: list | None = None, cell_size: int = 1, filter: bool = False):
-        self.beacon_positions, training_data = fh.load_training_data(
-            training_data_filepath, windows=True)
-        training_data = process_training_data(
-            training_data, type=const.MeasurementProcess.QUANTILE, filter=filter)
+    def __init__(
+        self,
+        training_data_filepath: Path,
+        prior: const.Prior,
+        bottom_corner: list | None = None,
+        shape: list | None = None,
+        cell_size: int = 1,
+        filter: bool = False,
+    ):
+        self.beacon_positions, training_data = fh.load_training_data(training_data_filepath, windows=True)
+        training_data = process_training_data(training_data, type=const.MeasurementProcess.QUANTILE, filter=filter)
         self.beacons = create_beacons(self.beacon_positions, training_data)
         if bottom_corner is None or shape is None:
-            bottom_corner, shape = self.get_map_dimensions(
-                self.beacon_positions, training_data, cell_size)
+            bottom_corner, shape = self.get_map_dimensions(self.beacon_positions, training_data, cell_size)
         self.area_map = Map(bottom_corner, shape, cell_size)
         self.prior = prior
 
@@ -88,17 +92,14 @@ class GaussianProcessModel(BaseModel):
         Predicts the position of the target device
         """
 
-        calculated_cells = self.area_map.calculate_cell_probabilities(
-            rssi_measurement, self.beacons, self.prior)
+        calculated_cells = self.area_map.calculate_cell_probabilities(rssi_measurement, self.beacons, self.prior)
 
         stds = np.array([cell.std for cell in calculated_cells])
         std_median = np.median(stds)
-        calculated_cells = np.array(
-            [cell for cell in calculated_cells if cell.std < std_median+np.std(stds)])
+        calculated_cells = np.array([cell for cell in calculated_cells if cell.std < std_median + np.std(stds)])
         if len(calculated_cells) == 0:
             calculated_cells = np.array(self.area_map.get_cells)
-        sorted_cells = sorted(
-            calculated_cells, key=lambda c: c.probability, reverse=False)
+        sorted_cells = sorted(calculated_cells, key=lambda c: c.probability, reverse=False)
         self.area_map.previous_cell = sorted_cells[0]
 
         return sorted_cells[0].center
@@ -114,18 +115,14 @@ class GaussianProcessModel(BaseModel):
         Obtains map dimensions from the training data
         """
 
-        positions = np.array(
-            list(chain.from_iterable(training_data.values())))[:, 1:]
+        positions = np.array(list(chain.from_iterable(training_data.values())))[:, 1:]
 
-        positions = np.append(positions, list(
-            beacon_positions.values()), axis=0)
+        positions = np.append(positions, list(beacon_positions.values()), axis=0)
 
-        bottom_corner = np.array(
-            [np.amin(positions[:, 0]), np.amin(positions[:, 1])])
-        top_corner = np.array(
-            [np.amax(positions[:, 0]), np.amax(positions[:, 1])])
+        bottom_corner = np.array([np.amin(positions[:, 0]), np.amin(positions[:, 1])])
+        top_corner = np.array([np.amax(positions[:, 0]), np.amax(positions[:, 1])])
 
-        shape = np.ceil((top_corner-bottom_corner) / cell_size)
+        shape = np.ceil((top_corner - bottom_corner) / cell_size)
 
         return bottom_corner, shape
 
@@ -143,17 +140,14 @@ class GaussianKNNModel(GaussianProcessModel):
         Predicts the position of the target device
         """
 
-        calculated_cells = self.area_map.calculate_cell_probabilities(
-            rssi_measurement, self.beacons, self.prior)
+        calculated_cells = self.area_map.calculate_cell_probabilities(rssi_measurement, self.beacons, self.prior)
 
         stds = np.array([cell.std for cell in calculated_cells])
         std_median = np.median(stds)
-        calculated_cells = np.array(
-            [cell for cell in calculated_cells if cell.std < std_median+np.std(stds)])
+        calculated_cells = np.array([cell for cell in calculated_cells if cell.std < std_median + np.std(stds)])
         if len(calculated_cells) == 0:
             calculated_cells = np.array(self.area_map.get_cells)
-        sorted_cells = sorted(
-            calculated_cells, key=lambda c: c.probability, reverse=False)
+        sorted_cells = sorted(calculated_cells, key=lambda c: c.probability, reverse=False)
 
         self.area_map.previous_cell = sorted_cells[0]
         k = 3
@@ -161,9 +155,7 @@ class GaussianKNNModel(GaussianProcessModel):
         costs = np.array([cell.probability for cell in first_k])
         min_cost = np.min(costs)
         weights = np.exp(-(costs - min_cost))
-        position = self.weighted_centroid_localisation(
-            [cell.center for cell in first_k], weights, lambda v: v
-        )
+        position = self.weighted_centroid_localisation([cell.center for cell in first_k], weights, lambda v: v)
 
         return position
 
@@ -172,7 +164,7 @@ class GaussianMinMaxModel(GaussianProcessModel):
     """
     Implementation of gaussian model with k-nearest neighbours on the area map:
     This uses the gaussian process to produce the cell map then uses the 3 lowest cell
-    centers which pass the covariance condition have high probabilities and then uses the bounding box method to 
+    centers which pass the covariance condition have high probabilities and then uses the bounding box method to
     """
 
     def predict_position(self, rssi_measurement: dict):
@@ -180,17 +172,14 @@ class GaussianMinMaxModel(GaussianProcessModel):
         Predicts the position of the target device
         """
 
-        calculated_cells = self.area_map.calculate_cell_probabilities(
-            rssi_measurement, self.beacons, self.prior)
+        calculated_cells = self.area_map.calculate_cell_probabilities(rssi_measurement, self.beacons, self.prior)
 
         stds = np.array([cell.std for cell in calculated_cells])
         std_median = np.median(stds)
-        calculated_cells = np.array(
-            [cell for cell in calculated_cells if cell.std <= std_median+np.std(stds)])
+        calculated_cells = np.array([cell for cell in calculated_cells if cell.std <= std_median + np.std(stds)])
         if len(calculated_cells) == 0:
             calculated_cells = np.array(self.area_map.get_cells)
-        sorted_cells = sorted(
-            calculated_cells, key=lambda c: c.probability, reverse=False)
+        sorted_cells = sorted(calculated_cells, key=lambda c: c.probability, reverse=False)
 
         self.area_map.previous_cell = sorted_cells[0]
 
@@ -203,9 +192,7 @@ class GaussianMinMaxModel(GaussianProcessModel):
         position = self.bounding_box(
             [cell.center for cell in first_k],
             half_widths,
-            lambda probability: self.area_map.get_cell_size * (
-                0.5 + (1.0 - probability)
-            ),
+            lambda probability: self.area_map.get_cell_size * (0.5 + (1.0 - probability)),
         )
 
         return position
@@ -219,14 +206,15 @@ class WKNN(BaseModel):
     a weighted mean of there corresponding positions.
     """
 
-    def __init__(self, training_data_filepath: Path, filter: bool = False,k: int = 3):
-        self.beacon_positions, training_data = fh.load_training_data(
-            training_data_filepath, windows=True)
-        self.training_data = process_training_data(
-            training_data, type=const.MeasurementProcess.QUANTILE, filter=filter)
+    def __init__(self, training_data_filepath: Path, filter: bool = False, k: int = 3):
+        self.beacon_positions, training_data = fh.load_training_data(training_data_filepath, windows=True)
+        self.training_data = process_training_data(training_data, type=const.MeasurementProcess.QUANTILE, filter=filter)
         self.k = k
 
-    def predict_position(self, rssi_measurement: dict, ):
+    def predict_position(
+        self,
+        rssi_measurement: dict,
+    ):
         """
         Predicts the position of the target device
         """
@@ -238,14 +226,13 @@ class WKNN(BaseModel):
                     # (position,distance_scratch,beacons_used)
                     distances[d_hash] = [np.array(line[1:]), 0.0, 0]
                 if beacon in rssi_measurement:
-                    distances[d_hash][1] += np.square(
-                        line[0] - rssi_measurement[beacon])
+                    distances[d_hash][1] += np.square(line[0] - rssi_measurement[beacon])
                     distances[d_hash][2] += 1
 
         usable_points = []
         for data in distances.values():
             if data[2] > 0:
-                usable_points.append([data[0], np.sqrt(data[1]/data[2]), data[2]])
+                usable_points.append([data[0], np.sqrt(data[1] / data[2]), data[2]])
 
         if not usable_points:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
@@ -254,10 +241,13 @@ class WKNN(BaseModel):
             return np.mean(positions, axis=0)
 
         sorted_points = sorted(usable_points, key=lambda p: p[1])
-        first_k = sorted_points[:self.k]
+        first_k = sorted_points[: self.k]
 
-        position = self.weighted_centroid_localisation([point for point, _, _ in first_k], [
-                                                       distance for _, distance, _ in first_k], lambda v: 1/v if v != 0 else 1*10**10)
+        position = self.weighted_centroid_localisation(
+            [point for point, _, _ in first_k],
+            [distance for _, distance, _ in first_k],
+            lambda v: 1 / v if v != 0 else 1 * 10**10,
+        )
 
         return position
 
@@ -269,9 +259,8 @@ class KNN(BaseModel):
     a weighted mean of the corresponding beacon positions.
     """
 
-    def __init__(self, training_data_filepath: Path, k:int=3):
-        self.beacon_positions, _training_data = fh.load_training_data(
-            training_data_filepath, windows=True)
+    def __init__(self, training_data_filepath: Path, k: int = 3):
+        self.beacon_positions, _training_data = fh.load_training_data(training_data_filepath, windows=True)
         self.k = k
 
     def predict_position(self, rssi_measurement: dict):
@@ -279,17 +268,21 @@ class KNN(BaseModel):
         Predicts the position of the target device
         """
 
-        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions}
+        rssi_measurement = {
+            address: value for address, value in rssi_measurement.items() if address in self.beacon_positions
+        }
         if not rssi_measurement:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
-        sorted_points = sorted(
-            rssi_measurement.items(), key=lambda p: p[1], reverse=True)
-        first_k = sorted_points[:self.k]
+        sorted_points = sorted(rssi_measurement.items(), key=lambda p: p[1], reverse=True)
+        first_k = sorted_points[: self.k]
 
-        position = self.weighted_centroid_localisation([self.beacon_positions[beacon] for beacon, _ in first_k], [
-                                                       rssi for _, rssi in first_k], lambda v: abs(1/v) if v != 0 else 1*10**10)
+        position = self.weighted_centroid_localisation(
+            [self.beacon_positions[beacon] for beacon, _ in first_k],
+            [rssi for _, rssi in first_k],
+            lambda v: abs(1 / v) if v != 0 else 1 * 10**10,
+        )
 
         return position
 
@@ -302,10 +295,8 @@ class PropagationModel(BaseModel):
     """
 
     def __init__(self, training_data_filepath: Path, n: float, filter: bool = False):
-        self.beacon_positions, training_data = fh.load_training_data(
-            training_data_filepath, windows=True)
-        training_data = process_training_data(
-            training_data, type=const.MeasurementProcess.MEAN, filter=filter)
+        self.beacon_positions, training_data = fh.load_training_data(training_data_filepath, windows=True)
+        training_data = process_training_data(training_data, type=const.MeasurementProcess.MEAN, filter=filter)
 
         # Cache one reference observation per beacon. Lambdas capture defaults
         # so they cannot accidentally use the final loop variable.
@@ -319,19 +310,19 @@ class PropagationModel(BaseModel):
             closest_index = usable[np.argmin(distances[usable])]
             r0 = float(data[closest_index, 0])
             d0 = float(distances[closest_index])
-            self.distance_functions[beacon] = (
-                lambda rssi, r0=r0, d0=d0: d0 * (10 ** ((r0 - rssi) / (10 * n)))
-            )
+            self.distance_functions[beacon] = lambda rssi, r0=r0, d0=d0: d0 * (10 ** ((r0 - rssi) / (10 * n)))
 
     def predict_position(self, rssi_measurement: dict):
         """
         Predicts the position of the target device
         """
 
-        distance_sum = 1*10**-6
+        distance_sum = 1 * 10**-6
         beacon_distances = {}
 
-        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions}
+        rssi_measurement = {
+            address: value for address, value in rssi_measurement.items() if address in self.beacon_positions
+        }
         if not rssi_measurement:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
@@ -347,11 +338,9 @@ class PropagationModel(BaseModel):
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
-        beacon_positions = np.array(
-            [self.beacon_positions[beacon] for beacon in beacon_distances])
+        beacon_positions = np.array([self.beacon_positions[beacon] for beacon in beacon_distances])
 
-        position = self.bounding_box(beacon_positions, np.array(
-            list(beacon_distances.values())), lambda v: v)
+        position = self.bounding_box(beacon_positions, np.array(list(beacon_distances.values())), lambda v: v)
 
         return position
 
@@ -364,14 +353,15 @@ class ProximityModel(BaseModel):
     """
 
     def __init__(self, training_data_filepath: Path) -> None:
-        self.beacon_positions, _training_data = fh.load_training_data(
-            training_data_filepath, windows=True)
+        self.beacon_positions, _training_data = fh.load_training_data(training_data_filepath, windows=True)
 
     def predict_position(self, rssi_measurement: dict):
         """
         Predicts the position of the target device
         """
-        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions}
+        rssi_measurement = {
+            address: value for address, value in rssi_measurement.items() if address in self.beacon_positions
+        }
         if not rssi_measurement:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])

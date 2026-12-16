@@ -11,9 +11,7 @@ from Models.models import WKNN, PropagationModel
 
 def test_path_loss_reference_and_weaker_reading():
     model = PropagationModel.__new__(PropagationModel)
-    model.distance_functions = {
-        "beacon": lambda rssi, r0=-50.0, d0=2.0: d0 * 10 ** ((r0 - rssi) / 35)
-    }
+    model.distance_functions = {"beacon": lambda rssi, r0=-50.0, d0=2.0: d0 * 10 ** ((r0 - rssi) / 35)}
     assert model.distance_functions["beacon"](-50.0) == 2.0
     assert model.distance_functions["beacon"](-60.0) > 2.0
 
@@ -34,9 +32,7 @@ def test_wknn_ignores_points_with_no_shared_beacons():
         "a": np.array([0.0, 0.0]),
         "b": np.array([10.0, 10.0]),
     }
-    model.training_data = {
-        "a": np.array([[-50.0, 1.0, 1.0], [-51.0, 2.0, 2.0]])
-    }
+    model.training_data = {"a": np.array([[-50.0, 1.0, 1.0], [-51.0, 2.0, 2.0]])}
     prediction = model.predict_position({"b": -50.0})
     expected = np.mean(np.array(list(model.beacon_positions.values()), dtype=float), axis=0)
     np.testing.assert_allclose(prediction, expected)
