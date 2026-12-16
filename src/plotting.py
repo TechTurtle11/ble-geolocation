@@ -104,7 +104,7 @@ def plot_map_attribute(map: Map, attribute: MapAttribute):
         attribute_values = [cell.probability for cell in cells]
     elif attribute is MapAttribute.COV:
         title = f"Covariance Heatmap "
-        attribute_values = [cell.covariance for cell in cells]
+        attribute_values = [cell.std for cell in cells]
     else:
         raise ValueError(f"{attribute} isn't supported")
 
@@ -397,7 +397,7 @@ def comparison_plot(filtered,unfiltered,metric):
 
     xtick_locations = (2*bar_width+0.1) * np.arange(len(filtered.keys())) + bar_width/2
     ax.set_xticks(xtick_locations)
-    ax.set_xticklabels(list(filtered.keys()),rotation="30",ha="right")
+    ax.set_xticklabels(list(filtered.keys()), rotation=30, ha="right")
 
     for i, algorithm in enumerate(filtered.keys()):
         if i == 0:
@@ -462,7 +462,7 @@ def plot_evaluation_metric(predictions, metric):
 
     xtick_locations = bar_width * np.arange(len(predictions.keys()))
     ax.set_xticks(xtick_locations)
-    ax.set_xticklabels(list(predictions.keys()),rotation="30",ha="right")
+    ax.set_xticklabels(list(predictions.keys()), rotation=30, ha="right")
 
     for i, algorithm in enumerate(predictions.keys()):
         if len(list(predictions.values())[0]) > 1:

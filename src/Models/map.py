@@ -1,4 +1,3 @@
-import random
 import numpy as np
 from Utils.constants import Prior
 
@@ -46,7 +45,9 @@ class Cell:
         self._std = std
 
     def isNeighbor(self, cell):
-        return np.linalg.norm(cell.center - self._center) <= np.sqrt(2 * self._cell_length)
+        return np.linalg.norm(cell.center - self._center) <= (
+            np.sqrt(2) * self._cell_length + 1e-9
+        )
 
     def __str__(self) -> str:
         return f"Cell: Center:{self._center} Prob: {self._probability} Cov: {self._std}"
@@ -63,7 +64,6 @@ class Map():
         shape: n-dimensional array representing the total map space ie (30,30)
         cell_size: the size of each cell 
         """
-        random.seed(1)
         if len(bottom_corner) != len(shape):
             raise ValueError(
                 f"Dimension mismatch: len(bottom_corner) ({len(bottom_corner)}) != len(shape) ({len(shape)})")
@@ -76,22 +76,16 @@ class Map():
         self._cell_size = cell_size
         self.cell_centers = np.empty((0, len(self._shape)))
 
-        starting_point = self._bottom_corner + cell_size/2
-        ending_point = self._bottom_corner + cell_size*self._shape
+        shape = np.asarray(shape, dtype=int)
+        xs = self._bottom_corner[0] + cell_size * (np.arange(shape[0]) + 0.5)
+        ys = self._bottom_corner[1] + cell_size * (np.arange(shape[1]) + 0.5)
 
-        for i in np.arange(starting_point[0], ending_point[0], step=self._cell_size):
-            for j in np.arange(ending_point[1], starting_point[1], step=-self._cell_size):
-                if len(self._shape) == 3:
-                    for k in np.arange(ending_point[2], starting_point[2], step=-self._cell_size):
-                        center = np.array([i, j])
-                        self._cells.append(Cell(center, self._cell_size))
-                        self.cell_centers = np.append(
-                            self.cell_centers, np.array([center]), axis=0)
-                else:
-                    center = np.array([i, j])
-                    self._cells.append(Cell(center, self._cell_size))
-                    self.cell_centers = np.append(
-                        self.cell_centers, np.array([center]), axis=0)
+        for i in xs:
+            for j in ys[::-1]:
+                center = np.array([i, j])
+                self._cells.append(Cell(center, self._cell_size))
+                self.cell_centers = np.append(
+                    self.cell_centers, np.array([center]), axis=0)
 
     def add_new_cells(self, new_cells:list):
         for cell in new_cells:
@@ -130,22 +124,29 @@ class Map():
         std_sum = np.zeros(len(self.cell_centers))
         beacons_used = {address: beacon for address,
                         beacon in beacons.items() if address in measurements.keys()}
+        if not beacons_used:
+            for cell in self._cells:
+                cell.probability = 1.0
+                cell.std = 0.0
+            return self._cells
+
         for address, beacon in beacons_used.items():
             rssi_predictions, std_predictions = beacon.predict_rssi(
                 self.cell_centers)
             distance_sum += np.square(measurements[address] - rssi_predictions)
             std_sum += std_predictions
 
-        distances = np.sqrt(distance_sum / len(beacons_used))
-        nlog_p = np.exp2(distances) / (2 * np.exp2(standard_deviation)) #negative log p is calculated to avoid reverse sorting later
+        nlog_p = distance_sum / (2 * standard_deviation ** 2)
 
-
-        
         #updates cell information if it passes the prior condition
         for i, cell in enumerate(self._cells):
-            prior_condition = (prior is Prior.LOCAL and self.previous_cell is not None and self.previous_cell.isNeighbor(
-                cell)) or random.randint(0,9) < 2 or prior is Prior.UNIFORM or self.previous_cell is None
-            cell.probability = nlog_p[i] if prior_condition else 1*10**9
+            prior_condition = (
+                prior is Prior.UNIFORM
+                or self.previous_cell is None
+                or prior is not Prior.LOCAL
+                or self.previous_cell.isNeighbor(cell)
+            )
+            cell.probability = nlog_p[i] if prior_condition else np.inf
             cell.std = std_sum[i]
 
         return self._cells

@@ -93,6 +93,8 @@ class GaussianProcessModel(BaseModel):
         std_median = np.median(stds)
         calculated_cells = np.array(
             [cell for cell in calculated_cells if cell.std < std_median+np.std(stds)])
+        if len(calculated_cells) == 0:
+            calculated_cells = np.array(self.area_map.get_cells)
         sorted_cells = sorted(
             calculated_cells, key=lambda c: c.probability, reverse=False)
         self.area_map.previous_cell = sorted_cells[0]
@@ -146,15 +148,20 @@ class GaussianKNNModel(GaussianProcessModel):
         std_median = np.median(stds)
         calculated_cells = np.array(
             [cell for cell in calculated_cells if cell.std < std_median+np.std(stds)])
+        if len(calculated_cells) == 0:
+            calculated_cells = np.array(self.area_map.get_cells)
         sorted_cells = sorted(
             calculated_cells, key=lambda c: c.probability, reverse=False)
 
         self.area_map.previous_cell = sorted_cells[0]
         k = 3
         first_k = sorted_cells[:k]
-
-        position = self.weighted_centroid_localisation([cell.center for cell in first_k], [
-                                                       cell.probability for cell in first_k], lambda v: 1/abs(v))
+        costs = np.array([cell.probability for cell in first_k])
+        min_cost = np.min(costs)
+        weights = np.exp(-(costs - min_cost))
+        position = self.weighted_centroid_localisation(
+            [cell.center for cell in first_k], weights, lambda v: v
+        )
 
         return position
 
@@ -178,6 +185,8 @@ class GaussianMinMaxModel(GaussianProcessModel):
         std_median = np.median(stds)
         calculated_cells = np.array(
             [cell for cell in calculated_cells if cell.std <= std_median+np.std(stds)])
+        if len(calculated_cells) == 0:
+            calculated_cells = np.array(self.area_map.get_cells)
         sorted_cells = sorted(
             calculated_cells, key=lambda c: c.probability, reverse=False)
 
@@ -185,9 +194,17 @@ class GaussianMinMaxModel(GaussianProcessModel):
 
         k = 3
         first_k = sorted_cells[:k]
-
-        position = self.bounding_box([cell.center for cell in first_k], [
-                                     cell.probability for cell in first_k], lambda v: 1/abs(v))
+        costs = np.array([cell.probability for cell in first_k])
+        probabilities = np.exp(-(costs - np.min(costs)))
+        max_probability = np.max(probabilities)
+        half_widths = probabilities / max_probability
+        position = self.bounding_box(
+            [cell.center for cell in first_k],
+            half_widths,
+            lambda probability: self.area_map.get_cell_size * (
+                0.5 + (1.0 - probability)
+            ),
+        )
 
         return position
 
@@ -213,22 +230,29 @@ class WKNN(BaseModel):
         """
         distances = {}
         for beacon, data in self.training_data.items():
-
             for line in data:
                 d_hash = gh.hash_2D_coordinate(*line[1:])
                 if not d_hash in distances.keys():
                     # (position,distance_scratch,beacons_used)
-                    distances[d_hash] = [np.array(line[1:]), 0, 1*10**-6]
+                    distances[d_hash] = [np.array(line[1:]), 0.0, 0]
                 if beacon in rssi_measurement.keys():
                     distances[d_hash][1] += np.square(
                         line[0] - rssi_measurement[beacon])
                     distances[d_hash][2] += 1
 
+        usable_points = []
         for h, data in distances.items():
-            distances[h][1] = np.sqrt(data[1]/distances[h][2])
+            if data[2] > 0:
+                usable_points.append([data[0], np.sqrt(data[1]/data[2]), data[2]])
 
-        sorted_points = sorted(list(distances.values()), key=lambda p: p[1])
-        first_k = np.array(sorted_points[:self.k])
+        if not usable_points:
+            positions = np.array(list(self.beacon_positions.values()), dtype=float)
+            if len(positions) == 0:
+                return np.array([0.0, 0.0])
+            return np.mean(positions, axis=0)
+
+        sorted_points = sorted(usable_points, key=lambda p: p[1])
+        first_k = sorted_points[:self.k]
 
         position = self.weighted_centroid_localisation([point for point, _, _ in first_k], [
                                                        distance for _, distance, _ in first_k], lambda v: 1/v if v != 0 else 1*10**10)
@@ -254,6 +278,9 @@ class KNN(BaseModel):
         """
 
         rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions.keys()}
+        if not rssi_measurement:
+            positions = np.array(list(self.beacon_positions.values()), dtype=float)
+            return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
         sorted_points = sorted(
             list(rssi_measurement.items()), key=lambda p: p[1], reverse=True)
@@ -278,20 +305,21 @@ class PropagationModel(BaseModel):
         training_data = process_training_data(
             training_data, type=const.MeasurementProcess.MEAN, filter=filter)
 
-        # get constant values closest to 1
-        beacon_constants = {}
+        # Cache one reference observation per beacon. Lambdas capture defaults
+        # so they cannot accidentally use the final loop variable.
+        self.distance_functions = {}
         for beacon, data in training_data.items():
             beacon_position = self.beacon_positions[beacon]
-            distances = np.linalg.norm(data[:, 1:]-beacon_position, axis=1)
-            distances = distances[distances >= 1]
-            closest_index = np.argmin(distances)
-            beacon_constants[beacon] = (
-                data[closest_index, 0], distances[closest_index])
-
-        self.distance_functions = {}
-        for beacon, constants in beacon_constants.items():
-            self.distance_functions[beacon] = lambda rssi: constants[1] * \
-                np.power((rssi-constants[0])/-10*n, 10)
+            distances = np.linalg.norm(data[:, 1:] - beacon_position, axis=1)
+            usable = np.where(distances >= 1)[0]
+            if usable.size == 0:
+                continue
+            closest_index = usable[np.argmin(distances[usable])]
+            r0 = float(data[closest_index, 0])
+            d0 = float(distances[closest_index])
+            self.distance_functions[beacon] = (
+                lambda rssi, r0=r0, d0=d0: d0 * (10 ** ((r0 - rssi) / (10 * n)))
+            )
 
     def predict_position(self, rssi_measurement: dict):
         """
@@ -302,18 +330,26 @@ class PropagationModel(BaseModel):
         beacon_distances = {}
 
         rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions.keys()}
-
+        if not rssi_measurement:
+            positions = np.array(list(self.beacon_positions.values()), dtype=float)
+            return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
         for beacon, measurement in rssi_measurement.items():
+            if beacon not in self.distance_functions:
+                continue
             distance = self.distance_functions[beacon](measurement)
             distance_sum += distance
             beacon_distances[beacon] = distance
+
+        if not beacon_distances:
+            positions = np.array(list(self.beacon_positions.values()), dtype=float)
+            return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
         beacon_positions = np.array(
             [self.beacon_positions[beacon] for beacon in beacon_distances.keys()])
 
         position = self.bounding_box(beacon_positions, np.array(
-            list(beacon_distances.values())), lambda v: abs(1/v))
+            list(beacon_distances.values())), lambda v: v)
 
         return position
 
@@ -334,7 +370,9 @@ class ProximityModel(BaseModel):
         Predicts the position of the target device
         """
         rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions.keys()}
-
+        if not rssi_measurement:
+            positions = np.array(list(self.beacon_positions.values()), dtype=float)
+            return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
         max_beacon = max(rssi_measurement, key=rssi_measurement.get)
         return self.beacon_positions[max_beacon]

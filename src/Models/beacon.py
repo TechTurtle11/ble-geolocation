@@ -20,12 +20,15 @@ class Beacon():
         Y = training_data[:, 0]
         X = training_data[:, 1:]
 
-        kernel = gp.kernels.RBF(
-            length_scale=5, length_scale_bounds=(1*10**-5, 100))
+        kernel = (
+            gp.kernels.ConstantKernel()
+            * gp.kernels.RBF(length_scale=5, length_scale_bounds=(1e-5, 100))
+            + gp.kernels.WhiteKernel()
+        )
 
         #random state to ensure consistant results in testing
         gpr = gp.GaussianProcessRegressor(
-            kernel=kernel, random_state=0, normalize_y=False, n_restarts_optimizer=2).fit(X, Y)
+            kernel=kernel, random_state=0, normalize_y=True, n_restarts_optimizer=2).fit(X, Y)
         
         return gpr
 

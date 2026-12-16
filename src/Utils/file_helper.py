@@ -7,7 +7,7 @@ from Models.map import Cell
 
 def write_cells_to_file(cells, filepath):
     lines = [
-        f"{cell.center},{cell.probability},{cell.covariance}\n" for cell in cells]
+        f"{cell.center},{cell.probability},{cell.std}\n" for cell in cells]
     with open(filepath, "w") as file:
         file.writelines(lines)
 
@@ -20,7 +20,7 @@ def write_position_prediction_to_file(predictions, beacon_positions, filepath):
 
     for position, cells in predictions.values():
         lines.extend(
-            [f"{position[0]};{position[1]},{cell.center[0]};{cell.center[1]},{cell.probability[0]},{cell.covariance[0]}\n" for
+            [f"{position[0]};{position[1]},{cell.center[0]};{cell.center[1]},{cell.probability},{cell.std}\n" for
              cell in cells])
 
     with open(filepath, "w") as file:
@@ -48,7 +48,7 @@ def read_position_prediction_from_file(filepath):
                     [float(part) for part in parts[1].split(";")])
                 cell = Cell(predicted_position)
                 cell.probability = float(parts[2])
-                cell.covariance = float(parts[3])
+                cell.std = float(parts[3])
 
                 meas_pos_hash = gh.hash_2D_coordinate(*measured_position)
                 if not meas_pos_hash in predictions:
