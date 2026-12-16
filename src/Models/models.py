@@ -1,16 +1,18 @@
+from __future__ import annotations
+
 import abc
 from itertools import chain
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
-from Models.beacon import create_beacons
-from Models.map import Map
 
-from measurement import process_training_data
+import Utils.constants as const
 import Utils.file_helper as fh
 import Utils.general_helper as gh
-import Utils.constants as const
+from measurement import process_training_data
+from Models.beacon import create_beacons
+from Models.map import Map
 
 
 class BaseModel(abc.ABC):
@@ -69,7 +71,7 @@ class GaussianProcessModel(BaseModel):
     with the highest probabilty which passes the standard deviation test,
     """
 
-    def __init__(self, training_data_filepath: Path, prior: const.Prior, bottom_corner: list = None, shape: list = None, cell_size: int = 1, filter: bool = False):
+    def __init__(self, training_data_filepath: Path, prior: const.Prior, bottom_corner: list | None = None, shape: list | None = None, cell_size: int = 1, filter: bool = False):
         self.beacon_positions, training_data = fh.load_training_data(
             training_data_filepath, windows=True)
         training_data = process_training_data(
@@ -232,16 +234,16 @@ class WKNN(BaseModel):
         for beacon, data in self.training_data.items():
             for line in data:
                 d_hash = gh.hash_2D_coordinate(*line[1:])
-                if not d_hash in distances.keys():
+                if not d_hash in distances:
                     # (position,distance_scratch,beacons_used)
                     distances[d_hash] = [np.array(line[1:]), 0.0, 0]
-                if beacon in rssi_measurement.keys():
+                if beacon in rssi_measurement:
                     distances[d_hash][1] += np.square(
                         line[0] - rssi_measurement[beacon])
                     distances[d_hash][2] += 1
 
         usable_points = []
-        for h, data in distances.items():
+        for data in distances.values():
             if data[2] > 0:
                 usable_points.append([data[0], np.sqrt(data[1]/data[2]), data[2]])
 
@@ -268,7 +270,7 @@ class KNN(BaseModel):
     """
 
     def __init__(self, training_data_filepath: Path, k:int=3):
-        self.beacon_positions, training_data = fh.load_training_data(
+        self.beacon_positions, _training_data = fh.load_training_data(
             training_data_filepath, windows=True)
         self.k = k
 
@@ -277,13 +279,13 @@ class KNN(BaseModel):
         Predicts the position of the target device
         """
 
-        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions.keys()}
+        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions}
         if not rssi_measurement:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
         sorted_points = sorted(
-            list(rssi_measurement.items()), key=lambda p: p[1], reverse=True)
+            rssi_measurement.items(), key=lambda p: p[1], reverse=True)
         first_k = sorted_points[:self.k]
 
         position = self.weighted_centroid_localisation([self.beacon_positions[beacon] for beacon, _ in first_k], [
@@ -329,7 +331,7 @@ class PropagationModel(BaseModel):
         distance_sum = 1*10**-6
         beacon_distances = {}
 
-        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions.keys()}
+        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions}
         if not rssi_measurement:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
@@ -346,7 +348,7 @@ class PropagationModel(BaseModel):
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])
 
         beacon_positions = np.array(
-            [self.beacon_positions[beacon] for beacon in beacon_distances.keys()])
+            [self.beacon_positions[beacon] for beacon in beacon_distances])
 
         position = self.bounding_box(beacon_positions, np.array(
             list(beacon_distances.values())), lambda v: v)
@@ -362,14 +364,14 @@ class ProximityModel(BaseModel):
     """
 
     def __init__(self, training_data_filepath: Path) -> None:
-        self.beacon_positions, training_data = fh.load_training_data(
+        self.beacon_positions, _training_data = fh.load_training_data(
             training_data_filepath, windows=True)
 
     def predict_position(self, rssi_measurement: dict):
         """
         Predicts the position of the target device
         """
-        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions.keys()}
+        rssi_measurement = {address: value for address,value in rssi_measurement.items() if address in self.beacon_positions}
         if not rssi_measurement:
             positions = np.array(list(self.beacon_positions.values()), dtype=float)
             return np.mean(positions, axis=0) if len(positions) else np.array([0.0, 0.0])

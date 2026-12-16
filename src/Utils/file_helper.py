@@ -1,6 +1,8 @@
 import csv
 from pathlib import Path
+
 import numpy as np
+
 import Utils.general_helper as gh
 from Models.map import Cell
 
@@ -92,14 +94,14 @@ def load_training_data(filepath: Path, windows=False):
                 if windows:
                     rssi_values = np.array([float(rssi) for rssi in rssi_strings])
                     row = np.array([rssi_values, position],dtype=object)
-                    if not beacon in training_data.keys():
+                    if not beacon in training_data:
                         training_data[beacon] = [row]
                     else:
                         training_data[beacon].append(row)
                 else:
                     for rssi in rssi_strings:
                         row = np.array([float(rssi), *position])
-                        if not beacon in training_data.keys():
+                        if not beacon in training_data:
                             training_data[beacon] = np.array([row])
                         else:
                             training_data[beacon] = np.append(
@@ -134,7 +136,7 @@ def load_old_evaluation_data(filepath: Path):
 
             for rssi in rssi_strings:
                 row = np.array([float(rssi), *position])
-                if not beacon in training_data.keys():
+                if not beacon in training_data:
                     training_data[beacon] = np.array([row])
                 else:
                     training_data[beacon] = np.append(
@@ -146,7 +148,7 @@ def load_old_evaluation_data(filepath: Path):
 def load_evaluation_data(filepath: Path):
     evaluation_data = []
     with open(filepath, "r") as file:
-        for entry in file.readlines():
+        for entry in file:
             raw_line = entry.strip("\n").strip("\t")
             raw_position, measurements = raw_line.split("&")
 
@@ -199,7 +201,7 @@ def write_evaluation_data_to_file(evaluation_data, filepath: Path, mode="w"):
 def read_measurement_from_file(filepath:Path):
     measurement = []
     with open(filepath, "r") as csv_file:
-        for window in csv_file.readlines():
+        for window in csv_file:
             readings_strings = window.strip("\n").strip("\t").split(",")
             reading = [int(num, base=10) for num in readings_strings]
             measurement.append(reading)

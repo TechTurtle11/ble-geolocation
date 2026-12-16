@@ -1,4 +1,5 @@
 import numpy as np
+
 from Utils.constants import Prior
 
 
@@ -53,7 +54,7 @@ class Cell:
         return f"Cell: Center:{self._center} Prob: {self._probability} Cov: {self._std}"
 
 
-class Map():
+class Map:
 
     def __init__(self, bottom_corner, shape, cell_size:float=1) -> None:
         """
@@ -123,7 +124,7 @@ class Map():
         distance_sum = np.zeros(len(self.cell_centers))
         std_sum = np.zeros(len(self.cell_centers))
         beacons_used = {address: beacon for address,
-                        beacon in beacons.items() if address in measurements.keys()}
+                        beacon in beacons.items() if address in measurements}
         if not beacons_used:
             for cell in self._cells:
                 cell.probability = 1.0

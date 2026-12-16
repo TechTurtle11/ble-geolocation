@@ -1,16 +1,18 @@
+import argparse
 import logging
 import math
 from pathlib import Path
+
 import numpy as np
 
 import Utils.constants as const
 import Utils.file_helper as fh
-from Processing.filtering import KalmanFilter
 import Utils.general_helper as gh
-import argparse
+from Processing.filtering import KalmanFilter
 
 logging.basicConfig(filename='logs/measurement.log', level=logging.DEBUG)
 
+logger = logging.getLogger(__name__)
 
 def create_scan_delegate():
     from bluepy.btle import DefaultDelegate
@@ -23,10 +25,10 @@ def create_scan_delegate():
 
         def handleDiscovery(self, dev, isNewDev, isNewData):
             if isNewDev:
-                logging.debug(
+                logger.debug(
                     f"Discovered device address: {dev.addr} rssi: {dev.rssi}")
             elif isNewData:
-                logging.debug(
+                logger.debug(
                     f"received new data device address: {dev.addr} rssi: {dev.rssi}")
 
             device_entries = self.entries.get(dev.addr)
@@ -45,7 +47,7 @@ def get_live_measurement(previous_measurement=None, processing=True, measurement
     scanner = Scanner().withDelegate(delegate)
 
     for i in range(const.BEACON_SAMPLES_PER_WINDOW):
-        devices = scanner.scan(const.BEACON_WINDOW /
+        scanner.scan(const.BEACON_WINDOW /
                                const.BEACON_SAMPLES_PER_WINDOW)
 
     raw_measurement = {address: readings for address, readings in delegate.entries.items(
@@ -68,7 +70,7 @@ def get_live_measurement(previous_measurement=None, processing=True, measurement
         else:
             final_measurement = {}
             for beacon, readings in raw_measurement.items():
-                if beacon in previous_measurement.keys():
+                if beacon in previous_measurement:
                     _, filter = previous_measurement[beacon]
                     filtered_rssi = filter.predict_and_update(
                         processing_function(readings))
@@ -98,7 +100,7 @@ def get_training_measurement(beacons_addresses):
 
     for j in range(5):
         for i in range(const.BEACON_SAMPLES_PER_WINDOW):
-            devices = scanner.scan(0.05)
+            scanner.scan(0.05)
 
     measurement_general = {address: readings for address,
                            readings in delegate.entries.items() if address in beacons_addresses}
@@ -110,7 +112,7 @@ def timed_measurement(beacon_name, time):
     from bluepy.btle import Scanner
     ScanDelegate = create_scan_delegate()
     total_windows = math.ceil(time / const.BEACON_WINDOW)
-    total_beacon_samples = total_windows * const.BEACON_SAMPLES_PER_WINDOW
+    total_windows * const.BEACON_SAMPLES_PER_WINDOW
 
     raw_readings = []
 
@@ -118,10 +120,10 @@ def timed_measurement(beacon_name, time):
         delegate = ScanDelegate()
         scanner = Scanner().withDelegate(delegate)
         for _ in range(const.BEACON_SAMPLES_PER_WINDOW):
-            devices = scanner.scan(
+            scanner.scan(
                 1.1 * (const.BEACON_WINDOW / const.BEACON_SAMPLES_PER_WINDOW))
 
-        if beacon_name in delegate.entries.keys():
+        if beacon_name in delegate.entries:
             window_readings = delegate.entries[beacon_name]  # raw rssi data
             raw_readings.append(window_readings)
 
@@ -157,7 +159,7 @@ def process_training_data(training_data, type=const.MeasurementProcess.MEDIAN,fi
 
             for rssi in rssi_values:
                 row = np.array([float(rssi), *position])
-                if not beacon in processed_training_data.keys():
+                if not beacon in processed_training_data:
                     processed_training_data[beacon] = np.array([row])
                 else:
                     processed_training_data[beacon] = np.append(
@@ -165,7 +167,7 @@ def process_training_data(training_data, type=const.MeasurementProcess.MEDIAN,fi
 
             h = gh.hash_2D_coordinate(*position)
             hashed_position_map[h] = position
-            if h not in position_beacon_map.keys():
+            if h not in position_beacon_map:
                 position_beacon_map[h] = []
             position_beacon_map[h].append(beacon)
 
@@ -200,7 +202,7 @@ def collect_evaluation_data():
             x = input("Enter current x coordinate: ")
             y = input("Enter current y coordinate: ")
             position = np.array([float(x), float(y)])
-            h = gh.hash_2D_coordinate(*position)
+            gh.hash_2D_coordinate(*position)
 
             print(f"Computing rssi vector for {position} :")
             previous_measurement = None
@@ -241,7 +243,7 @@ def collect_training_data():
 
         for beacon, rssi_values in measurement.items():
 
-            if not beacon in training_data.keys():
+            if not beacon in training_data:
                 training_data[beacon] = []
 
             training_data[beacon].append([position, rssi_values])

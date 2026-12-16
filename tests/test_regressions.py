@@ -6,7 +6,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
 from Models.map import Map
-from Models.models import PropagationModel, WKNN
+from Models.models import WKNN, PropagationModel
 
 
 def test_path_loss_reference_and_weaker_reading():

@@ -3,14 +3,15 @@ import logging
 from pathlib import Path
 
 import Utils.file_helper as fh
-from Processing.filtering import KalmanFilter
 import Utils.general_helper as gh
-from Utils.constants import Prior
 from measurement import get_live_measurement, process_evaluation_data
-import Models.models as models
-
+from Models import models
+from Processing.filtering import KalmanFilter
+from Utils.constants import Prior
 
 logging.basicConfig(filename='logs/localisation.log', level=logging.ERROR)
+
+logger = logging.getLogger(__name__)
 
 
 def _filter_measurement(measurement, position_filter_map, position, filtering, filter_class):
@@ -86,11 +87,11 @@ def live_localisation(training_filepath:Path):
 
         position_prediction = model.predict_position(stripped_measurement)
         print(f"Position Prediction: {position_prediction}")
-        logging.debug(position_prediction)
+        logger.debug(position_prediction)
 
 def adhoc_localisation(training_filepath):
     """NOT DONE : load training data, translate training data based on predicted position, add to map"""
-    return None
+    return
 
 
 def main():

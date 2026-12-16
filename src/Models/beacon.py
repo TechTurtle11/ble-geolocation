@@ -1,7 +1,7 @@
 import sklearn.gaussian_process as gp
 
 
-class Beacon():
+class Beacon:
     """
     Encapsulates a single beacon, including its beacon map (gaussian process) and predicting rssi values
     """

@@ -1,0 +1,10 @@
+[project]
+name = "ble-geolocation"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]

@@ -1,18 +1,18 @@
 from __future__ import annotations
-import argparse
 
+import argparse
 from itertools import chain
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-
 import numpy as np
-import Utils.file_helper as fh
-from Processing.filtering import BasicFilter, KalmanFilter, MovingMeanFilter, MovingMedianFilter
+
 import measurement as measure
+import Utils.file_helper as fh
 from Models.beacon import create_beacons
-from Utils.constants import MapAttribute
 from Models.map import Map
+from Processing.filtering import BasicFilter, KalmanFilter, MovingMeanFilter, MovingMedianFilter
+from Utils.constants import MapAttribute
 
 
 def plot_beacon_map_rssi(beacon_name, beacon, starting_point, ending_point):
@@ -27,12 +27,16 @@ def plot_beacon_map_rssi(beacon_name, beacon, starting_point, ending_point):
 
     predictions = np.rint(predictions).astype(int)
 
-    fig, ax = plot_heatmap(x_samples, y_samples, predictions,
+    _fig, _ax = plot_heatmap(x_samples, y_samples, predictions,
                            f"RSSI Map for beacon: {beacon_name} at {beacon.position}", "Coordinate (m)",
                            "Coordinate (m)", annotations=True, colorbar=True)
 
 
-def plot_beacon_map_covariance(beacon_name, beacon_map, starting_point=[-10, -10], ending_point=[20, 20]):
+def plot_beacon_map_covariance(beacon_name, beacon_map, starting_point=None, ending_point=None):
+    if ending_point is None:
+        ending_point = [20, 20]
+    if starting_point is None:
+        starting_point = [-10, -10]
     square_start = min(starting_point)
     square_end = max(ending_point)
 
@@ -78,7 +82,7 @@ def plot_heatmap(x_samples, y_samples, predictions, title, x_label, y_label, ann
         # Creating text annotations by using for loop
         for i in range(len(x_samples)):
             for j in range(len(y_samples)):
-                text = ax.text(j, i, predictions[i, j],
+                ax.text(j, i, predictions[i, j],
                                ha="center", va="center", color="w")
     if colorbar:
         fig.colorbar(im)
@@ -100,10 +104,10 @@ def plot_map_attribute(map: Map, attribute: MapAttribute):
     y_samples = np.arange(square_start, square_end, cell_size)[::-1]
 
     if attribute is MapAttribute.PROB:
-        title = f"Probability Heatmap "
+        title = "Probability Heatmap "
         attribute_values = [cell.probability for cell in cells]
     elif attribute is MapAttribute.COV:
-        title = f"Covariance Heatmap "
+        title = "Covariance Heatmap "
         attribute_values = [cell.std for cell in cells]
     else:
         raise ValueError(f"{attribute} isn't supported")
@@ -111,12 +115,12 @@ def plot_map_attribute(map: Map, attribute: MapAttribute):
     attribute_values = np.array(attribute_values).reshape(
         (len(x_samples), len(y_samples))).T
 
-    fig, ax = plot_heatmap(x_samples, y_samples, attribute_values,
+    _fig, _ax = plot_heatmap(x_samples, y_samples, attribute_values,
                            title, "Coordinate (m)", "Coordinate (m)", colorbar=True)
 
 
 def plot_rssi_distance(beacon, beacon_location, predict=False):
-    fig, ax = plt.subplots()
+    _fig, _ax = plt.subplots()
     data = beacon.training_data
 
     rssi_values = data.T[0]
@@ -138,7 +142,7 @@ def plot_rssi_readings_over_time(data_set, title="unknown"):
 
 
 def plot_comparison(data_sets, x_axis, y_axis, title):
-    fig, ax = plt.subplots()
+    _fig, _ax = plt.subplots()
 
     plt.xlabel(x_axis)
     plt.ylabel(y_axis)
@@ -154,7 +158,7 @@ def plot_position_prediction(position, predicted_cells, beacons):
     predicted_positions = np.array([cell.center for cell in predicted_cells])
     beacon_positions = np.array(list(beacons.values()))
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
 
     ax.set_xlabel("Coordinate (m)")
     ax.set_ylabel("Coordinate (m)")
@@ -254,10 +258,10 @@ def produce_localisation_distance_plot(algorithm_predictions):
         distances[algorithm] = [np.linalg.norm(
             actual - prediction) for actual, prediction in predictions]
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
 
     labels = {str(actual)
-              for actual, _ in list(algorithm_predictions.values())[0]}
+              for actual, _ in next(iter(algorithm_predictions.values()))}
     filtered_distances = {}
     for algorithm, distance_values in distances.items():
 
@@ -275,7 +279,7 @@ def produce_localisation_distance_plot(algorithm_predictions):
     ax.set_xlabel("Positions ")
     ax.set_ylabel("Distance From actual point")
     ax.set_title(
-        f"Barchart to demonstrate algorithm prediction accuracy for certain points")
+        "Barchart to demonstrate algorithm prediction accuracy for certain points")
 
     br = np.arange(len(labels))
     bar_width = 0.175
@@ -302,11 +306,11 @@ def produce_average_localisation_distance_plot(algorithm_predictions):
 
     distances = dict(sorted(distances.items(), key=lambda d: d[1]))
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
 
     ax.set_xlabel("Algorithm")
     ax.set_ylabel("Average Error From actual point (m)")
-    ax.set_title(f"Average Error for localisation algorithms")
+    ax.set_title("Average Error for localisation algorithms")
 
     bar_width = 0.3
 
@@ -322,7 +326,6 @@ def produce_average_localisation_distance_plot(algorithm_predictions):
         top=False,         # ticks along the top edge are off
         labelbottom=False)  # labels along the bottom edge are off
 
-    bars = []
     for i, algorithm in enumerate(distances.keys()):
         bar = ax.bar(bar_width*i, distances[algorithm], yerr=std[algorithm],
                      label=algorithm, width=bar_width, zorder=3)
@@ -340,12 +343,12 @@ def parameter_plot(predictions,parameter):
 
     if parameter == "cell_size":
         x_label = "Cell Size (m)"
-        title = f"How Cell Size Affects Gaussian Model Performance"
+        title = "How Cell Size Affects Gaussian Model Performance"
     elif parameter == "k":
         x_label = "K"
-        title = f"How K affects KNN Model Performance"
+        title = "How K affects KNN Model Performance"
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
     ax.set_xlabel(x_label)
     ax.set_ylabel(y_label)
     ax.set_title(title)
@@ -369,13 +372,13 @@ def comparison_plot(filtered,unfiltered,metric):
     if metric == "filter":
         applied = "Filtered"
         unapplied = "Unfiltered"
-        title = f"Filter Comparison for Localisation Algorithms"
+        title = "Filter Comparison for Localisation Algorithms"
     elif metric == "prior":
         applied = "Local"
         unapplied = "Uniform"
-        title = f"Prior Comparison for Localisation Algorithms"
+        title = "Prior Comparison for Localisation Algorithms"
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
     ax.set_xlabel(x_label,fontsize=12)
     ax.set_ylabel(y_label,fontsize=12)
     ax.set_title(title,fontsize = 14)
@@ -438,9 +441,9 @@ def plot_evaluation_metric(predictions, metric):
     elif metric == "mae,cell_size":
         y_label = "Mean Average Error (m)"
         x_label = "Cell Size (m)"
-        title = f"How Cell Size Affects Gaussian Model Performance"
+        title = "How Cell Size Affects Gaussian Model Performance"
 
-    fig, ax = plt.subplots()
+    _fig, ax = plt.subplots()
     ax.set_xlabel(x_label,fontsize=12)
     ax.set_ylabel(y_label,fontsize=12)
     ax.set_title(title,fontsize = 14)
@@ -465,7 +468,7 @@ def plot_evaluation_metric(predictions, metric):
     ax.set_xticklabels(list(predictions.keys()), rotation=30, ha="right")
 
     for i, algorithm in enumerate(predictions.keys()):
-        if len(list(predictions.values())[0]) > 1:
+        if len(next(iter(predictions.values()))) > 1:
             bar = ax.bar(bar_width*i, predictions[algorithm][0],
                          yerr=predictions[algorithm][1], label=algorithm, width=bar_width, zorder=3)
         else:
@@ -473,7 +476,7 @@ def plot_evaluation_metric(predictions, metric):
                 bar_width*i, predictions[algorithm], label=algorithm, width=bar_width, zorder=3)
 
         for i, rect in enumerate(bar):
-            if len(list(predictions.values())[0]) > 1:
+            if len(next(iter(predictions.values()))) > 1:
                 height = predictions[algorithm][1] + rect.get_height()
                 plt.text(rect.get_x() + rect.get_width() / 2.0, height,
                          f'{predictions[algorithm][0]:.2f}', ha='center', va='bottom', zorder=4)

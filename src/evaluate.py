@@ -1,21 +1,22 @@
 import argparse
 from pathlib import Path
+
 import numpy as np
 
-from localisation import run_convergence_localisation_on_file, run_localisation_on_file
-import Models.models as models
 import Utils.constants as const
 import Utils.file_helper as fh
-from plotting import parameter_plot, comparison_plot, plot_evaluation_metric
+from localisation import run_convergence_localisation_on_file, run_localisation_on_file
+from Models import models
+from plotting import comparison_plot, parameter_plot, plot_evaluation_metric
 
 
-def rmse(predictions: dict):
+def rmse(algorithm_predictions: dict):
     """
     Returns the mean root mean square error for each algorithm
     """
     rmse_results = {}
 
-    for algorithm, predictions in predictions.items():
+    for algorithm, predictions in algorithm_predictions.items():
         values = [np.linalg.norm(actual - prediction)
                   ** 2 for actual, prediction in predictions]
         rmse_results[algorithm] = np.sqrt(np.mean(values))
@@ -23,13 +24,13 @@ def rmse(predictions: dict):
     return rmse_results
 
 
-def mae(predictions: dict):
+def mae(algorithm_predictions: dict):
     """
     Returns the Mean Absolute error for each algorithm
     """
     mae_results = {}
 
-    for algorithm, predictions in predictions.items():
+    for algorithm, predictions in algorithm_predictions.items():
         values = [np.linalg.norm(actual - prediction)
                   for actual, prediction in predictions]
         mae_results[algorithm] = np.mean(values)
@@ -37,14 +38,14 @@ def mae(predictions: dict):
     return mae_results
 
 
-def mae_confidence_interval(predictions: dict):
+def mae_confidence_interval(algorithm_predictions: dict):
     """
     calculates 95% confidence interval
     """
 
     mae_conf_results = {}
 
-    for algorithm, predictions in predictions.items():
+    for algorithm, predictions in algorithm_predictions.items():
         grouped = {}
         for actual, prediction in predictions:
             key = tuple(np.asarray(actual).tolist())
@@ -65,11 +66,10 @@ def mae_confidence_interval(predictions: dict):
     return mae_conf_results
 
 
-def std(predictions: dict):
+def std(algorithm_predictions: dict):
     std_results = {}
 
-    samples = len(predictions)
-    for algorithm, predictions in predictions.items():
+    for algorithm, predictions in algorithm_predictions.items():
         dist = [np.linalg.norm(actual - prediction)
                 for actual, prediction in predictions]
         std_results[algorithm] = np.round(np.std(dist), 2)
@@ -77,9 +77,9 @@ def std(predictions: dict):
     return std_results
 
 
-def error_percentiles(predictions: dict):
+def error_percentiles(algorithm_predictions: dict):
     results = {}
-    for algorithm, pairs in predictions.items():
+    for algorithm, pairs in algorithm_predictions.items():
         distances = [
             np.linalg.norm(np.asarray(actual) - np.asarray(prediction))
             for actual, prediction in pairs
@@ -91,13 +91,13 @@ def error_percentiles(predictions: dict):
     return results
 
 
-def rmse_confidence_interval(predictions:dict):
+def rmse_confidence_interval(algorithm_predictions:dict):
     """
     calculates 95% confidence interval
     """
 
     rmse_conf_results = {}
-    for algorithm, predictions in predictions.items():
+    for algorithm, predictions in algorithm_predictions.items():
         grouped = {}
         for actual, prediction in predictions:
             key = tuple(np.asarray(actual).tolist())
