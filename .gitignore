@@ -3,3 +3,4 @@ geolocation
 logs
 .idea
 __pycache__
+.venv
