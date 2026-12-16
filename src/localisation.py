@@ -13,6 +13,16 @@ import Models.models as models
 logging.basicConfig(filename='logs/localisation.log', level=logging.ERROR)
 
 
+def _filter_measurement(measurement, position_filter_map, position, filtering, filter_class):
+    key = gh.hash_2D_coordinate(*position)
+    filter_map = position_filter_map.setdefault(key, {})
+    for beacon, rssi_value in measurement.items():
+        if beacon not in filter_map:
+            filter_map[beacon] = filter_class()
+        if filtering:
+            measurement[beacon] = filter_map[beacon].predict_and_update(rssi_value)
+    return filter_map
+
 
 def run_localisation_on_file(evaluation_data_filepath,model,filtering=True,filter = KalmanFilter):
 
@@ -24,22 +34,9 @@ def run_localisation_on_file(evaluation_data_filepath,model,filtering=True,filte
 
     position_predictions = []
     for position,measurement in evaluation_data:
-            
-            h = gh.hash_2D_coordinate(*position)
-            if h in position_filter_map.keys():
-                filter_map = position_filter_map[h]
-            else:
-                filter_map = {}
-            
-            for beacon,rssi_value in measurement.items():
-                if beacon not in filter_map.keys():
-                    filter_map[beacon] = filter()
-
-                if filtering:
-                    measurement[beacon] = filter_map[beacon].predict_and_update(rssi_value)
-            position_filter_map[h] = filter_map         
-
-
+            _filter_measurement(
+                measurement, position_filter_map, position, filtering, filter
+            )
             predicted_position = model.predict_position(measurement)
             position_predictions.append((position,predicted_position))
 
@@ -54,24 +51,13 @@ def run_convergence_localisation_on_file(evaluation_data_filepath,model,filterin
         reset_map = False
         position_predictions = []
         for position,measurement in evaluation_data:
-                
                 h = gh.hash_2D_coordinate(*position)
-                if h in position_filter_map.keys():
-                    filter_map = position_filter_map[h]
-
-                else:
-                    filter_map = {}
+                is_new_position = h not in position_filter_map
+                if is_new_position:
                     reset_map = True
-                
-                for beacon,rssi_value in measurement.items():
-                    if beacon not in filter_map.keys():
-                        filter_map[beacon] = filter()
-                    else:
-                        if filtering:
-                            measurement[beacon] = filter_map[beacon].predict_and_update(rssi_value)
-                position_filter_map[h] = filter_map         
-
-
+                _filter_measurement(
+                    measurement, position_filter_map, position, filtering, filter
+                )
                 predicted_position = model.predict_convergent_position(measurement,reset_map)
                 reset_map = False
                 position_predictions.append((position,predicted_position))
@@ -90,11 +76,13 @@ def live_localisation(training_filepath:Path):
     model = models.GaussianProcessModel(training_filepath, prior=Prior.UNIFORM, cell_size=1, filter=True)
 
 
-    measurement = None
+    previous_measurement = None
     while True:
-        measurement = get_live_measurement(measurement)
-        stripped_measurement = {beacon: reading[0]
-                        for beacon, reading in stripped_measurement.items()}
+        previous_measurement = get_live_measurement(previous_measurement)
+        stripped_measurement = {
+            beacon: reading[0]
+            for beacon, reading in previous_measurement.items()
+        }
 
         position_prediction = model.predict_position(stripped_measurement)
         print(f"Position Prediction: {position_prediction}")
@@ -118,7 +106,7 @@ def main():
     if args.mode not in modes:
         print("Mode should be in " + ",".join(modes))
     else:
-        training_data = Path(args.parse)
+        training_data = Path(args.file)
 
         if args.mode == "live":
             live_localisation(training_data)

@@ -39,8 +39,6 @@ class KalmanFilter(BaseFilter):
         self.Q = Q
         self.R = R
 
-        np.random.seed(3) # to ensure constant results for evaluation
-
     def predict_and_update(self, new_observation):
         """
         Prediction and update in Kalman filter
@@ -56,9 +54,9 @@ class KalmanFilter(BaseFilter):
         if self.previous_mean is None:
             self.previous_mean = ( 1/ self.C) * new_observation
             self.previous_var = (1/ self.C) * self.Q * (1/self.C)
-            return new_observation
+            return float(new_observation)
         else:
-            x_mean = self.A * self.previous_mean + self.B * np.random.normal(0, self.R, 1)
+            x_mean = self.A * self.previous_mean
             P_mean = (self.A * self.previous_var * self.A )+ self.R
 
             #kalman gain
@@ -70,7 +68,7 @@ class KalmanFilter(BaseFilter):
             self.previous_mean = new_mean
             self.previous_var = new_var
 
-            return new_mean[0]
+            return float(np.asarray(new_mean).reshape(-1)[0])
 
 
 class BasicFilter(BaseFilter):

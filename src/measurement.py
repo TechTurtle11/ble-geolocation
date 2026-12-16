@@ -1,9 +1,7 @@
 import logging
 import math
 from pathlib import Path
-
 import numpy as np
-from bluepy.btle import Scanner, DefaultDelegate
 
 import Utils.constants as const
 import Utils.file_helper as fh
@@ -14,29 +12,35 @@ import argparse
 logging.basicConfig(filename='logs/measurement.log', level=logging.DEBUG)
 
 
-class ScanDelegate(DefaultDelegate):
+def create_scan_delegate():
+    from bluepy.btle import DefaultDelegate
 
-    def __init__(self, time_stamps=False):
-        DefaultDelegate.__init__(self)
-        self._time_stamps = time_stamps
-        self.entries = {}
+    class ScanDelegate(DefaultDelegate):
+        def __init__(self, time_stamps=False):
+            DefaultDelegate.__init__(self)
+            self._time_stamps = time_stamps
+            self.entries = {}
 
-    def handleDiscovery(self, dev, isNewDev, isNewData):
-        if isNewDev:
-            logging.debug(
-                f"Discovered device address: {dev.addr} rssi: {dev.rssi}")
-        elif isNewData:
-            logging.debug(
-                f"received new data device address: {dev.addr} rssi: {dev.rssi}")
+        def handleDiscovery(self, dev, isNewDev, isNewData):
+            if isNewDev:
+                logging.debug(
+                    f"Discovered device address: {dev.addr} rssi: {dev.rssi}")
+            elif isNewData:
+                logging.debug(
+                    f"received new data device address: {dev.addr} rssi: {dev.rssi}")
 
-        device_entries = self.entries.get(dev.addr)
-        if device_entries is None:
-            self.entries[dev.addr] = [dev.rssi]
-        else:
-            self.entries[dev.addr].append(dev.rssi)
+            device_entries = self.entries.get(dev.addr)
+            if device_entries is None:
+                self.entries[dev.addr] = [dev.rssi]
+            else:
+                device_entries.append(dev.rssi)
+
+    return ScanDelegate
 
 
 def get_live_measurement(previous_measurement=None, processing=True, measurement_process=const.MeasurementProcess.MEDIAN):
+    from bluepy.btle import Scanner
+    ScanDelegate = create_scan_delegate()
     delegate = ScanDelegate()
     scanner = Scanner().withDelegate(delegate)
 
@@ -70,6 +74,15 @@ def get_live_measurement(previous_measurement=None, processing=True, measurement
                         processing_function(readings))
                     final_measurement[beacon] = (
                         round(filtered_rssi, 3), filter)
+                else:
+                    final_measurement[beacon] = (
+                        round(processing_function(readings), 3),
+                        KalmanFilter(),
+                    )
+
+            for beacon, previous in previous_measurement.items():
+                if beacon not in final_measurement:
+                    final_measurement[beacon] = previous
 
     else:
         final_measurement = raw_measurement
@@ -78,6 +91,8 @@ def get_live_measurement(previous_measurement=None, processing=True, measurement
 
 
 def get_training_measurement(beacons_addresses):
+    from bluepy.btle import Scanner
+    ScanDelegate = create_scan_delegate()
     delegate = ScanDelegate()
     scanner = Scanner().withDelegate(delegate)
 
@@ -92,6 +107,8 @@ def get_training_measurement(beacons_addresses):
 
 
 def timed_measurement(beacon_name, time):
+    from bluepy.btle import Scanner
+    ScanDelegate = create_scan_delegate()
     total_windows = math.ceil(time / const.BEACON_WINDOW)
     total_beacon_samples = total_windows * const.BEACON_SAMPLES_PER_WINDOW
 

@@ -5,6 +5,7 @@ import numpy as np
 from localisation import run_convergence_localisation_on_file, run_localisation_on_file
 import Models.models as models
 import Utils.constants as const
+import Utils.file_helper as fh
 from plotting import parameter_plot, comparison_plot, plot_evaluation_metric
 
 
@@ -31,7 +32,7 @@ def mae(predictions: dict):
     for algorithm, predictions in predictions.items():
         values = [np.linalg.norm(actual - prediction)
                   for actual, prediction in predictions]
-        mae_results[algorithm] = np.sqrt(np.mean(values))
+        mae_results[algorithm] = np.mean(values)
 
     return mae_results
 
@@ -43,14 +44,23 @@ def mae_confidence_interval(predictions: dict):
 
     mae_conf_results = {}
 
-    samples = len(predictions)
     for algorithm, predictions in predictions.items():
-        dist = [np.linalg.norm(actual - prediction)
-                for actual, prediction in predictions]
-        mae = np.mean(dist)
-        std = np.std(dist)
-        confidence_interval = 1.960 * std / np.sqrt(len(dist))
-        mae_conf_results[algorithm] = np.round([mae, confidence_interval], 2)
+        grouped = {}
+        for actual, prediction in predictions:
+            key = tuple(np.asarray(actual).tolist())
+            grouped.setdefault(key, []).append(np.linalg.norm(actual - prediction))
+        survey_points = list(grouped.values())
+        rng = np.random.default_rng(2026)
+        bootstraps = []
+        for _ in range(1000):
+            sample = rng.integers(0, len(survey_points), len(survey_points))
+            errors = [error for i in sample for error in survey_points[i]]
+            bootstraps.append(np.mean(errors))
+        mae = np.mean([error for errors in survey_points for error in errors])
+        lower, upper = np.percentile(bootstraps, [2.5, 97.5])
+        mae_conf_results[algorithm] = np.round(
+            [mae, 0.5 * (upper - lower)], 2
+        )
 
     return mae_conf_results
 
@@ -67,23 +77,48 @@ def std(predictions: dict):
     return std_results
 
 
+def error_percentiles(predictions: dict):
+    results = {}
+    for algorithm, pairs in predictions.items():
+        distances = [
+            np.linalg.norm(np.asarray(actual) - np.asarray(prediction))
+            for actual, prediction in pairs
+        ]
+        results[algorithm] = (
+            float(np.median(distances)),
+            float(np.percentile(distances, 95)),
+        )
+    return results
+
+
 def rmse_confidence_interval(predictions:dict):
     """
     calculates 95% confidence interval
     """
 
-    mae_conf_results = {}
-
-    samples = len(predictions)
+    rmse_conf_results = {}
     for algorithm, predictions in predictions.items():
-        dist = [np.linalg.norm(actual - prediction) **
-                2 for actual, prediction in predictions]
-        rmse = np.sqrt(np.mean(dist))
-        std = np.std(dist)
-        confidence_interval = 1.960 * std / np.sqrt(len(dist))
-        mae_conf_results[algorithm] = np.round([rmse, confidence_interval], 2)
+        grouped = {}
+        for actual, prediction in predictions:
+            key = tuple(np.asarray(actual).tolist())
+            squared = np.linalg.norm(actual - prediction) ** 2
+            grouped.setdefault(key, []).append(squared)
+        survey_points = list(grouped.values())
+        rng = np.random.default_rng(2026)
+        bootstraps = []
+        for _ in range(1000):
+            sample = rng.integers(0, len(survey_points), len(survey_points))
+            squared_errors = [error for i in sample for error in survey_points[i]]
+            bootstraps.append(np.sqrt(np.mean(squared_errors)))
+        rmse = np.sqrt(np.mean([
+            error for errors in survey_points for error in errors
+        ]))
+        lower, upper = np.percentile(bootstraps, [2.5, 97.5])
+        rmse_conf_results[algorithm] = np.round(
+            [rmse, 0.5 * (upper - lower)], 2
+        )
 
-    return mae_conf_results
+    return rmse_conf_results
 
 
 def initialise_localisation_model(model: const.Model, training_data_filepath: Path, filter: bool = False, prior: const.Prior = None):
@@ -106,7 +141,7 @@ def initialise_localisation_model(model: const.Model, training_data_filepath: Pa
         raise ValueError("Not a supported model")
 
 
-def get_localisation_predictions(models: list, training_data_filepath: Path, evaluation_data_filepath: Path,filtering:bool, prior: const.Prior):
+def get_localisation_predictions(models: list, training_data_filepath: Path, evaluation_data_filepath: Path, filtering: bool, prior: const.Prior):
 
     models = {model.value: initialise_localisation_model(
         model, training_data_filepath, filtering, prior) for model in models}
@@ -119,6 +154,30 @@ def get_localisation_predictions(models: list, training_data_filepath: Path, eva
             evaluation_data_filepath, model, filtering) for name, model in models.items()}
 
     predictions = dict(sorted(predictions.items(), key=lambda x: x[0]))
+    beacon_positions, training_data = fh.load_training_data(
+        training_data_filepath, windows=False
+    )
+    positions = [
+        np.asarray(row[1:], dtype=float)
+        for rows in training_data.values()
+        for row in rows
+    ]
+    positions.extend(np.asarray(position, dtype=float) for position in beacon_positions.values())
+    if positions:
+        positions = np.asarray(positions)
+        centre = 0.5 * (
+            np.min(positions, axis=0) + np.max(positions, axis=0)
+        )
+        for name, pairs in list(predictions.items()):
+            predictions[name] = [
+                (np.asarray(actual), np.asarray(prediction))
+                for actual, prediction in pairs
+            ]
+        first_model_pairs = next(iter(predictions.values()), [])
+        predictions["Centre baseline"] = [
+            (np.asarray(actual), centre)
+            for actual, _ in first_model_pairs
+        ]
 
     return predictions
 
@@ -137,14 +196,22 @@ def predict_all_models(training_data_filepath: Path, evaluation_data_filepath: P
     """Gets position predictions for all the evaluation data
     """
     models = [model for model in const.Model]
-    return get_localisation_predictions(models, training_data_filepath, evaluation_data_filepath, prior, filtering)
+    return get_localisation_predictions(
+        models,
+        training_data_filepath,
+        evaluation_data_filepath,
+        filtering=filtering,
+        prior=prior,
+    )
 
 
 def filter_all_models_plot(training_data_filepath: Path, evaluation_data_filepath: Path):
     filtered_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath, True, const.Prior.UNIFORM)
+        training_data_filepath, evaluation_data_filepath,
+        prior=const.Prior.UNIFORM, filtering=True)
     non_filtered_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath, False, const.Prior.UNIFORM)
+        training_data_filepath, evaluation_data_filepath,
+        prior=const.Prior.UNIFORM, filtering=False)
 
     filtered_results = mae_confidence_interval(filtered_predictions)
     non_filtered_results = mae_confidence_interval(non_filtered_predictions)
@@ -158,9 +225,11 @@ def filter_all_models_plot(training_data_filepath: Path, evaluation_data_filepat
 
 def prior_all_models_plot(training_data_filepath: Path, evaluation_data_filepath: Path):
     uniform_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath, True, const.Prior.UNIFORM)
+        training_data_filepath, evaluation_data_filepath,
+        prior=const.Prior.UNIFORM, filtering=True)
     local_predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath, True, const.Prior.LOCAL)
+        training_data_filepath, evaluation_data_filepath,
+        prior=const.Prior.LOCAL, filtering=True)
 
     uniform_results = mae_confidence_interval(uniform_predictions)
     local_results = mae_confidence_interval(local_predictions)
@@ -179,16 +248,18 @@ def evaluation_metric_plot(training_data_filepath: Path, evaluation_data_filepat
     """
 
     predictions = predict_all_models(
-        training_data_filepath, evaluation_data_filepath, True, const.Prior.UNIFORM)
+        training_data_filepath, evaluation_data_filepath,
+        prior=const.Prior.UNIFORM, filtering=True)
 
     mae = mae_confidence_interval(predictions)
     rmse = rmse_confidence_interval(predictions)
     stds = std(predictions)
+    percentiles = error_percentiles(predictions)
 
-    print("algorithm        :  mae        :  std  :  rmse ")
+    print("algorithm        :  mae        :  std  :  rmse : median : p95")
     for i, algorithm in enumerate(predictions.keys()):
         print(
-            f"{algorithm:15}: {mae[algorithm][0]:5} ± {mae[algorithm][1]:5} : {stds[algorithm]:5} : {rmse[algorithm][0]:5} ± {rmse[algorithm][1]:5}")
+            f"{algorithm:15}: {mae[algorithm][0]:5} ± {mae[algorithm][1]:5} : {stds[algorithm]:5} : {rmse[algorithm][0]:5} ± {rmse[algorithm][1]:5} : {percentiles[algorithm][0]:5.2f} : {percentiles[algorithm][1]:5.2f}")
 
 
     plot_evaluation_metric(mae, "mae")
@@ -204,7 +275,7 @@ def cellsize_plot(training_data_filepath: Path, evaluation_data_filepath: Path):
     gaussian_models = {size: models.GaussianProcessModel(
         training_data_filepath, prior=const.Prior.UNIFORM, cell_size=size, filter=True) for size in cell_sizes}
     gaussian_predictions = {name: run_localisation_on_file(
-        evaluation_data_filepath, model, False) for name, model in gaussian_models.items()}
+        evaluation_data_filepath, model, True) for name, model in gaussian_models.items()}
     gaussian_mae = mae_confidence_interval(gaussian_predictions)
     # plot_evaluation_metric(gaussian_mae,"mae,cell_size")
 
